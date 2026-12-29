@@ -123,6 +123,10 @@ let levelTimeRemaining = 75;
 let levelTwoPuzzle = 0;
 let audioContext = null;
 let crystalCount = 0;
+let totalScore = 0;
+let levelStartedAt = performance.now();
+let difficulty = 1;
+let lastRating = 0;
 let advancedPuzzleComplete = false;
 let combinedCrystalRequirement = 2;
 const stressLineStages = [false, false, false, false];
@@ -153,6 +157,10 @@ const mainspringObstacles = [
 let disappearingPlatformWarning = 0;
 const completionOverlay = document.getElementById("completion");
 const continueButton = document.getElementById("continue-button");
+const ratingElement = document.createElement("p");
+ratingElement.id = "level-rating";
+ratingElement.setAttribute("aria-live", "polite");
+completionOverlay.querySelector(".completion-card").insertBefore(ratingElement, continueButton);
 
 function playTone(frequency, duration = .12, type = "sine", volume = .035) {
   try {
@@ -260,6 +268,8 @@ continueButton.addEventListener("click", () => {
 function startLevel(level) {
   currentLevel = level;
   levelComplete = false;
+  levelStartedAt = performance.now();
+  difficulty = level;
   alignmentHold = 0;
   score = 0;
   lives = 3;
@@ -359,10 +369,13 @@ function activateNodeSequence() {
     polariscopeNodes[activeIndex + 1].status = "active";
   } else {
     levelComplete = true;
-    score = 1000 + Math.round(levelTimeRemaining * 10);
+    score = calculateLevelScore();
+    totalScore += score;
+    lastRating = calculateRating();
     document.getElementById("completion-title").textContent = `Level ${currentLevel} Complete`;
     document.querySelector(".completion-card p").textContent = "All combined stress lines, crystals, and polariscope nodes are synchronized.";
     continueButton.textContent = "Play Level 1";
+    showLevelReward();
     completionOverlay.hidden = false;
     continueButton.focus();
   }
@@ -732,6 +745,34 @@ function collectCrystals() {
       score += 50;
       playTone(920 + crystalCount * 35, .16, "sine", .04);
     }
+
+    function calculateLevelScore() {
+      const timeLimit = currentLevel === 2 ? 75 : currentLevel === 3 ? 45 : 40;
+      const elapsed = (performance.now() - levelStartedAt) / 1000;
+      const remaining = Math.max(0, timeLimit - elapsed);
+      const speedBonus = Math.round(remaining * (currentLevel === 4 ? 20 : 12));
+      const crystalBonus = crystalCount * 100;
+      const difficultyBonus = currentLevel * 100;
+      return 500 + speedBonus + crystalBonus + difficultyBonus;
+    }
+
+    function calculateRating() {
+      const timeLimit = currentLevel === 2 ? 75 : currentLevel === 3 ? 45 : 40;
+      const elapsed = (performance.now() - levelStartedAt) / 1000;
+      const remainingRatio = Math.max(0, 1 - elapsed / timeLimit);
+      const crystalRatio = crystalCount / crystals.length;
+      const ratingScore = remainingRatio * .55 + crystalRatio * .45;
+      if (ratingScore >= .75) return 3;
+      if (ratingScore >= .45) return 2;
+      return 1;
+    }
+
+    function showLevelReward() {
+      ratingElement.textContent = `${"★".repeat(lastRating)}${"☆".repeat(3 - lastRating)}  •  +${score} BONUS POINTS`;
+      ratingElement.style.color = "#ffd170";
+      ratingElement.style.font = "bold 1.15rem system-ui";
+      ratingElement.style.letterSpacing = ".08em";
+    }
   });
 }
 
@@ -912,6 +953,8 @@ function drawLevelHud() {
   ctx.fillText(`LIVES ${"♥".repeat(lives)}`, 942, 82);
   ctx.fillStyle = "#74faff";
   ctx.fillText(`CRYSTALS ${crystalCount}/${crystals.length}`, 942, 103);
+  ctx.fillStyle = "#ffd170";
+  ctx.fillText(`DIFFICULTY ${difficulty}  •  TOTAL ${totalScore}`, 942, 124);
   if (currentLevel === 4) {
     ctx.fillStyle = "#ffd170";
     ctx.fillText(`NEXT NODE NEEDS ${combinedCrystalRequirement} CRYSTALS`, 942, 124);
@@ -1017,7 +1060,10 @@ function update(dt) {
   advancedGearHazards.forEach(hazard => {
     if (currentLevel !== 3 && currentLevel !== 4) return;
     const range = hazard.endX - hazard.startX;
-    hazard.x = hazard.startX + (Math.sin(time * hazard.speed / 55 + hazard.phase) + 1) * range / 2;
+    const baseSpeed = hazard.baseSpeed || hazard.speed;
+    hazard.baseSpeed = baseSpeed;
+    const movementSpeed = baseSpeed * (1 + (difficulty - 1) * .12);
+    hazard.x = hazard.startX + (Math.sin(time * movementSpeed / 55 + hazard.phase) + 1) * range / 2;
   });
   if (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) {
     levelTimeRemaining = Math.max(0, levelTimeRemaining - dt);
@@ -1034,9 +1080,12 @@ function update(dt) {
   }
   mainspringObstacles.forEach(obstacle => {
     if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4) return;
+    const baseSpeed = obstacle.baseSpeed || obstacle.speed;
+    obstacle.baseSpeed = baseSpeed;
+    const movementSpeed = baseSpeed * (1 + (difficulty - 1) * .12);
     const range = obstacle.endX - obstacle.startX;
-    obstacle.x = obstacle.startX + (Math.sin(time * obstacle.speed / 70 + obstacle.phase) + 1) * range / 2;
-    obstacle.y += Math.sin(time * (obstacle.speed > 0 ? 2.2 : -1.8) + obstacle.phase) * obstacle.yAmplitude * dt;
+    obstacle.x = obstacle.startX + (Math.sin(time * movementSpeed / 70 + obstacle.phase) + 1) * range / 2;
+    obstacle.y += Math.sin(time * (movementSpeed > 0 ? 2.2 : -1.8) + obstacle.phase) * obstacle.yAmplitude * dt;
     if (obstacle.yAmplitude > 0) {
       obstacle.y = Math.max(175, Math.min(420, obstacle.y));
     }
@@ -1076,20 +1125,26 @@ function update(dt) {
     const requiredPuzzles = 3;
     if (levelTwoPuzzle >= requiredPuzzles) {
       levelComplete = true;
-      score = 1000 + Math.round(levelTimeRemaining * 10);
+      score = calculateLevelScore();
+      totalScore += score;
+      lastRating = calculateRating();
       document.getElementById("completion-title").textContent = `Level ${currentLevel} Complete`;
       document.querySelector(".completion-card p").textContent = "All stress patterns resolved. The advanced pocketwatch mechanism is aligned.";
       continueButton.textContent = "Continue to Level 3";
+      showLevelReward();
       completionOverlay.hidden = false;
       continueButton.focus();
       playTone(880, .5, "sine", .055);
     }
   } else if (alignmentHold >= 1.2) {
     levelComplete = true;
-    score = 1000;
+    score = calculateLevelScore();
+    totalScore += score;
+    lastRating = calculateRating();
     document.getElementById("completion-title").textContent = `Level ${currentLevel} Complete`;
     document.querySelector(".completion-card p").textContent = "Stress pattern resolved. The pocketwatch mechanism is aligned.";
     continueButton.textContent = "Continue to Level 2";
+    showLevelReward();
     completionOverlay.hidden = false;
     continueButton.focus();
     playTone(880, .5, "sine", .055);
