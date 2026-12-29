@@ -65,6 +65,20 @@ const levelFourPlatforms = [
   { x: 670, y: 92, width: 110, height: 18, conveyor: true, range: 30, speed: 158 }
 ];
 
+const levelFivePlatforms = [
+  { x: 0, y: 492, width: 155, height: 48 },
+  { x: 805, y: 492, width: 155, height: 48 },
+  { x: 170, y: 420, width: 118, height: 17, conveyor: true, range: 32, speed: 92 },
+  { x: 355, y: 360, width: 108, height: 17, conveyor: true, range: 46, speed: 108 },
+  { x: 535, y: 405, width: 118, height: 17, conveyor: true, range: 38, speed: 120 },
+  { x: 710, y: 338, width: 110, height: 17, conveyor: true, range: 34, speed: 128 },
+  { x: 205, y: 288, width: 104, height: 17, conveyor: true, range: 28, speed: 138 },
+  { x: 420, y: 232, width: 112, height: 17, conveyor: true, range: 44, speed: 148 },
+  { x: 650, y: 188, width: 104, height: 17, conveyor: true, range: 30, speed: 156 },
+  { x: 300, y: 130, width: 118, height: 17, conveyor: true, range: 42, speed: 164 },
+  { x: 590, y: 78, width: 118, height: 17, conveyor: true, range: 36, speed: 172 }
+];
+
 levelTwoPlatforms.forEach(platform => {
   platform.startX = platform.x;
   if (platform.conveyor) platform.direction = 1;
@@ -94,6 +108,20 @@ levelFourPlatforms.forEach((platform, index) => {
     platform.phase = index * .53;
     platform.cycle = 4.8 + index * .12;
     platform.visibleTime = 3.2;
+  }
+});
+levelFivePlatforms.forEach((platform, index) => {
+  platform.startX = platform.x;
+  if (platform.conveyor) {
+    platform.direction = 1;
+    platform.phase = index * .61;
+    platform.baseY = platform.y;
+  }
+  if (index > 2 && index % 2 === 0) {
+    platform.disappearing = true;
+    platform.phase = index * .47;
+    platform.cycle = 4.2 + index * .08;
+    platform.visibleTime = 2.7;
   }
 });
 let platforms = levelOnePlatforms;
@@ -217,6 +245,19 @@ const levelFourGears = [
   { x: 245, y: 455, r: 48, teeth: 13, speed: -.39, color: "#ff9f48" },
   { x: 470, y: 445, r: 62, teeth: 16, speed: .28, color: "#dc6427" }
 ];
+const levelFiveGears = [
+  { x: 88, y: 118, r: 76, teeth: 20, speed: .34, color: "#f6c75f" },
+  { x: 215, y: 190, r: 52, teeth: 14, speed: -.46, color: "#bd7a26" },
+  { x: 350, y: 78, r: 92, teeth: 24, speed: .21, color: "#ffe07d" },
+  { x: 505, y: 145, r: 58, teeth: 16, speed: -.38, color: "#dca84b" },
+  { x: 650, y: 78, r: 84, teeth: 22, speed: .28, color: "#ffd36b" },
+  { x: 810, y: 175, r: 72, teeth: 18, speed: -.31, color: "#bb7926" },
+  { x: 865, y: 385, r: 96, teeth: 25, speed: .18, color: "#f2c458" },
+  { x: 720, y: 430, r: 54, teeth: 14, speed: -.44, color: "#dba23f" },
+  { x: 485, y: 452, r: 68, teeth: 18, speed: .36, color: "#ffe17e" },
+  { x: 245, y: 420, r: 58, teeth: 15, speed: -.40, color: "#cf8b29" },
+  { x: 465, y: 285, r: 44, teeth: 12, speed: -.52, color: "#ffe28a" }
+];
 const gears = levelOneGears.map(gear => ({ ...gear }));
 
 const particles = Array.from({ length: 42 }, (_, i) => ({
@@ -260,6 +301,8 @@ continueButton.addEventListener("click", () => {
     startLevel(3);
   } else if (currentLevel === 3) {
     startLevel(4);
+  } else if (currentLevel === 4) {
+    startLevel(5);
   } else {
     startLevel(1);
   }
@@ -276,7 +319,7 @@ function startLevel(level) {
   invulnerableUntil = 0;
   polariscopeActivations = 0;
   reversalWarningUntil = 0;
-  levelTimeRemaining = level === 2 ? 75 : level === 3 ? 45 : level === 4 ? 40 : 0;
+  levelTimeRemaining = level === 2 ? 75 : level === 3 ? 45 : level === 4 ? 40 : level === 5 ? 35 : 0;
   levelTwoPuzzle = 0;
   combinedCrystalRequirement = 2;
   advancedPuzzleComplete = false;
@@ -284,7 +327,7 @@ function startLevel(level) {
   crystalCount = 0;
   crystals.forEach(crystal => { crystal.collected = false; });
   checkpoints.forEach((point, index) => { point.active = index === 0; });
-  platforms = level === 1 ? levelOnePlatforms : level === 2 ? levelTwoPlatforms : level === 3 ? levelThreePlatforms : levelFourPlatforms;
+  platforms = level === 1 ? levelOnePlatforms : level === 2 ? levelTwoPlatforms : level === 3 ? levelThreePlatforms : level === 4 ? levelFourPlatforms : levelFivePlatforms;
   platforms.forEach(platform => {
     if (platform.conveyor) {
       platform.x = platform.startX;
@@ -314,15 +357,17 @@ function startLevel(level) {
   document.querySelector(".completion-card p").textContent = level === 1
     ? "Stress pattern resolved. The pocketwatch mechanism is aligned."
     : "The advanced mechanism is aligned.";
-  continueButton.textContent = level === 1 ? "Continue to Level 2" : level === 2 ? "Continue to Level 3" : level === 3 ? "Continue to Level 4" : "Play Level 1";
+  continueButton.textContent = level === 1 ? "Continue to Level 2" : level === 2 ? "Continue to Level 3" : level === 3 ? "Continue to Level 4" : level === 4 ? "Continue to Level 5" : "Play Level 1";
   document.getElementById("objective").textContent = level === 1
     ? "Objective: cross the two filters at 90° to reveal and highlight the glowing stress lines."
     : level === 2
       ? "Level 2: solve three 90° stress puzzles before time expires, avoiding coils and conveyor reversals."
       : level === 3
         ? "Level 3: navigate the gear lattice and solve all stress puzzles before time expires."
-        : "Level 4: traverse the moving factory machinery and synchronize the final stress sequence.";
-  gears.splice(0, gears.length, ...(level === 1 ? levelOneGears : level === 2 ? levelTwoGears : level === 3 ? levelThreeGears : levelFourGears));
+        : level === 4
+          ? "Level 4: traverse the moving factory machinery and synchronize the final stress sequence."
+          : "Level 5: synchronize the chronometer inside the grand pocketwatch core.";
+  gears.splice(0, gears.length, ...(level === 1 ? levelOneGears : level === 2 ? levelTwoGears : level === 3 ? levelThreeGears : level === 4 ? levelFourGears : levelFiveGears));
 }
 
 function canvasPoint(event) {
@@ -384,7 +429,7 @@ function activateNodeSequence() {
 
 canvas.addEventListener("pointerdown", event => {
   pointer = canvasPoint(event);
-  if (currentLevel === 3 || currentLevel === 4) {
+  if (currentLevel === 3 || currentLevel === 4 || currentLevel === 5) {
     const node = polariscopeNodes.find(item => Math.hypot(pointer.x - item.x, pointer.y - item.y) <= item.radius + 10);
     if (node) {
       if (node.status === "locked") {
@@ -470,6 +515,45 @@ function drawBackground(time) {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, world.width, world.height);
 
+  if (currentLevel === 5) {
+    const core = ctx.createRadialGradient(480, 270, 15, 480, 270, 570);
+    core.addColorStop(0, "rgba(255, 226, 132, .28)");
+    core.addColorStop(.34, "rgba(104, 70, 24, .24)");
+    core.addColorStop(.72, "rgba(21, 16, 24, .42)");
+    core.addColorStop(1, "rgba(3, 5, 8, .86)");
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, world.width, world.height);
+
+    ctx.save();
+    ctx.translate(480, 270);
+    ctx.strokeStyle = "rgba(255, 214, 103, .22)";
+    ctx.lineWidth = 3;
+    for (let ring = 0; ring < 5; ring++) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 150 + ring * 44 + Math.sin(time * .001 + ring) * 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(255, 238, 168, .15)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12 + time * .00008;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * 145, Math.sin(angle) * 145);
+      ctx.lineTo(Math.cos(angle) * 360, Math.sin(angle) * 360);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = "rgba(255, 210, 92, .18)";
+    for (let i = 0; i < 28; i++) {
+      const x = (i * 71 + time * (.015 + i % 3 * .005)) % world.width;
+      const y = (i * 43 + Math.sin(time * .001 + i) * 24) % world.height;
+      ctx.beginPath();
+      ctx.arc(x, y, 1 + i % 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   if (currentLevel === 4) {
     const factoryGlow = ctx.createRadialGradient(480, 270, 30, 480, 270, 520);
     factoryGlow.addColorStop(0, "rgba(255, 119, 44, .22)");
@@ -494,7 +578,7 @@ function drawBackground(time) {
     }
   }
 
-  if (currentLevel === 3 || currentLevel === 4) {
+  if (currentLevel === 3 || currentLevel === 4 || currentLevel === 5) {
     const lattice = ctx.createLinearGradient(0, 0, world.width, world.height);
     lattice.addColorStop(0, "rgba(15, 83, 92, .38)");
     lattice.addColorStop(.5, "rgba(5, 12, 20, .12)");
@@ -613,6 +697,14 @@ function drawPlatforms() {
       ctx.shadowBlur = 0;
     }
 
+    if (currentLevel === 5) {
+      ctx.fillStyle = "#ffe17e";
+      ctx.shadowBlur = 14;
+      ctx.shadowColor = "#ffc94a";
+      ctx.fillRect(platform.x + 8, platform.y + 4, platform.width - 16, 3);
+      ctx.shadowBlur = 0;
+    }
+
     if (platform.rotating) {
       ctx.save();
       ctx.translate(platform.x + platform.width / 2, platform.y);
@@ -647,7 +739,7 @@ function drawPlatforms() {
 }
 
 function drawAdvancedGearHazards(time) {
-  if (currentLevel !== 3 && currentLevel !== 4) return;
+  if (currentLevel !== 3 && currentLevel !== 4 && currentLevel !== 5) return;
   advancedGearHazards.forEach(hazard => {
     ctx.save();
     ctx.translate(hazard.x, hazard.y);
@@ -673,7 +765,7 @@ function drawAdvancedGearHazards(time) {
 }
 
 function drawMainspringObstacles(time) {
-  if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4) return;
+  if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4 && currentLevel !== 5) return;
   mainspringObstacles.forEach(obstacle => {
     ctx.save();
     ctx.translate(obstacle.x, obstacle.y);
@@ -702,7 +794,7 @@ function drawMainspringObstacles(time) {
 }
 
 function hitObstacle(time) {
-  if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4 || time < invulnerableUntil) return;
+  if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4 && currentLevel !== 5 || time < invulnerableUntil) return;
   const playerBox = {
     x: player.x - player.width / 2,
     y: player.y - player.height / 2,
@@ -747,7 +839,7 @@ function collectCrystals() {
     }
 
     function calculateLevelScore() {
-      const timeLimit = currentLevel === 2 ? 75 : currentLevel === 3 ? 45 : 40;
+      const timeLimit = currentLevel === 2 ? 75 : currentLevel === 3 ? 45 : currentLevel === 4 ? 40 : 35;
       const elapsed = (performance.now() - levelStartedAt) / 1000;
       const remaining = Math.max(0, timeLimit - elapsed);
       const speedBonus = Math.round(remaining * (currentLevel === 4 ? 20 : 12));
@@ -757,7 +849,7 @@ function collectCrystals() {
     }
 
     function calculateRating() {
-      const timeLimit = currentLevel === 2 ? 75 : currentLevel === 3 ? 45 : 40;
+      const timeLimit = currentLevel === 2 ? 75 : currentLevel === 3 ? 45 : currentLevel === 4 ? 40 : 35;
       const elapsed = (performance.now() - levelStartedAt) / 1000;
       const remainingRatio = Math.max(0, 1 - elapsed / timeLimit);
       const crystalRatio = crystalCount / crystals.length;
@@ -883,7 +975,7 @@ function drawStressLines(time) {
   }
   ctx.restore();
 
-  if (currentLevel === 3 || currentLevel === 4) {
+  if (currentLevel === 3 || currentLevel === 4 || currentLevel === 5) {
     ctx.save();
     ctx.globalCompositeOperation = "screen";
     ctx.strokeStyle = "#76efff";
@@ -903,7 +995,7 @@ function drawStressLines(time) {
 }
 
 function drawLevelTimer() {
-  if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4) return;
+  if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4 && currentLevel !== 5) return;
   const minutes = Math.floor(levelTimeRemaining / 60);
   const seconds = Math.ceil(levelTimeRemaining % 60);
   const text = `${minutes}:${seconds.toString().padStart(2, "0")}`;
@@ -1065,7 +1157,7 @@ function update(dt) {
     const movementSpeed = baseSpeed * (1 + (difficulty - 1) * .12);
     hazard.x = hazard.startX + (Math.sin(time * movementSpeed / 55 + hazard.phase) + 1) * range / 2;
   });
-  if (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) {
+  if (currentLevel === 2 || currentLevel === 3 || currentLevel === 4 || currentLevel === 5) {
     levelTimeRemaining = Math.max(0, levelTimeRemaining - dt);
     if (levelTimeRemaining <= 0) {
       levelComplete = true;
@@ -1079,7 +1171,7 @@ function update(dt) {
     }
   }
   mainspringObstacles.forEach(obstacle => {
-    if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4) return;
+    if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4 && currentLevel !== 5) return;
     const baseSpeed = obstacle.baseSpeed || obstacle.speed;
     obstacle.baseSpeed = baseSpeed;
     const movementSpeed = baseSpeed * (1 + (difficulty - 1) * .12);
