@@ -39,7 +39,23 @@ const levelTwoPlatforms = [
   { x: 580, y: 205, width: 135, height: 18, conveyor: true, range: 65, speed: 90 }
 ];
 
+const levelThreePlatforms = [
+  { x: 0, y: 492, width: 145, height: 48 },
+  { x: 815, y: 492, width: 145, height: 48 },
+  { x: 105, y: 410, width: 120, height: 16, conveyor: true, range: 44, speed: 76 },
+  { x: 300, y: 354, width: 112, height: 16, conveyor: true, range: 58, speed: 96 },
+  { x: 500, y: 402, width: 125, height: 16, conveyor: true, range: 52, speed: 88 },
+  { x: 690, y: 330, width: 112, height: 16, conveyor: true, range: 48, speed: 104 },
+  { x: 180, y: 275, width: 105, height: 16, conveyor: true, range: 38, speed: 112 },
+  { x: 380, y: 224, width: 120, height: 16, conveyor: true, range: 60, speed: 124 },
+  { x: 585, y: 154, width: 108, height: 16, conveyor: true, range: 42, speed: 132 }
+];
+
 levelTwoPlatforms.forEach(platform => {
+  platform.startX = platform.x;
+  if (platform.conveyor) platform.direction = 1;
+});
+levelThreePlatforms.forEach(platform => {
   platform.startX = platform.x;
   if (platform.conveyor) platform.direction = 1;
 });
@@ -105,6 +121,16 @@ const levelTwoGears = [
   { x: 480, y: 92, r: 38, teeth: 9, speed: -.48, color: "#f0cc78" },
   { x: 160, y: 390, r: 44, teeth: 10, speed: .44, color: "#a97830" }
 ];
+const levelThreeGears = [
+  { x: 95, y: 115, r: 74, teeth: 16, speed: .28, color: "#58d4d4" },
+  { x: 205, y: 175, r: 48, teeth: 11, speed: -.38, color: "#2f929a" },
+  { x: 360, y: 105, r: 82, teeth: 18, speed: -.19, color: "#66e0db" },
+  { x: 520, y: 120, r: 58, teeth: 13, speed: .41, color: "#397f89" },
+  { x: 690, y: 95, r: 88, teeth: 20, speed: .22, color: "#52c3c7" },
+  { x: 835, y: 175, r: 64, teeth: 14, speed: -.34, color: "#2a7f88" },
+  { x: 445, y: 290, r: 52, teeth: 12, speed: -.46, color: "#75eded" },
+  { x: 755, y: 390, r: 70, teeth: 16, speed: .31, color: "#3fa2aa" }
+];
 const gears = levelOneGears.map(gear => ({ ...gear }));
 
 const particles = Array.from({ length: 42 }, (_, i) => ({
@@ -140,9 +166,11 @@ window.addEventListener("blur", () => keys.clear());
 continueButton.addEventListener("click", () => {
   completionOverlay.hidden = true;
   if (document.getElementById("completion-title").textContent === "Time Expired") {
-    startLevel(2);
+    startLevel(currentLevel);
   } else if (currentLevel === 1) {
     startLevel(2);
+  } else if (currentLevel === 2) {
+    startLevel(3);
   } else {
     startLevel(1);
   }
@@ -157,39 +185,41 @@ function startLevel(level) {
   invulnerableUntil = 0;
   polariscopeActivations = 0;
   reversalWarningUntil = 0;
-  levelTimeRemaining = level === 2 ? 75 : 0;
+  levelTimeRemaining = level === 2 ? 75 : level === 3 ? 60 : 0;
   levelTwoPuzzle = 0;
-  platforms = level === 1 ? levelOnePlatforms : levelTwoPlatforms;
+  platforms = level === 1 ? levelOnePlatforms : level === 2 ? levelTwoPlatforms : levelThreePlatforms;
   platforms.forEach(platform => {
     if (platform.conveyor) {
       platform.x = platform.startX;
       platform.direction = 1;
     }
   });
-  polarizers[0].angle = level === 1 ? .18 : .35;
-  polarizers[1].angle = level === 1 ? 2.82 : 2.58;
+  polarizers[0].angle = level === 1 ? .18 : level === 2 ? .35 : .62;
+  polarizers[1].angle = level === 1 ? 2.82 : level === 2 ? 2.58 : 2.31;
   polarizers[0].selected = true;
   polarizers[1].selected = false;
-  player.x = level === 1 ? world.width / 2 : 85;
-  player.y = level === 1 ? world.height / 2 + 70 : 445;
+  player.x = level === 1 ? world.width / 2 : level === 2 ? 85 : 75;
+  player.y = level === 1 ? world.height / 2 + 70 : level === 2 ? 445 : 445;
   player.vx = 0;
   player.vy = 0;
   player.grounded = false;
   checkpoint = level === 1
     ? { x: world.width / 2, y: world.height / 2 + 70 }
-    : { x: 85, y: 445 };
+    : level === 2 ? { x: 85, y: 445 } : { x: 75, y: 445 };
   mainspringObstacles.forEach(obstacle => {
     obstacle.x = obstacle.startX;
   });
-  document.getElementById("completion-title").textContent = level === 1 ? "Level 1 Complete" : "Level 2 Complete";
+  document.getElementById("completion-title").textContent = `Level ${level} Complete`;
   document.querySelector(".completion-card p").textContent = level === 1
     ? "Stress pattern resolved. The pocketwatch mechanism is aligned."
     : "The advanced mechanism is aligned.";
-  continueButton.textContent = level === 1 ? "Continue to Level 2" : "Play Level 1";
+  continueButton.textContent = level === 1 ? "Continue to Level 2" : level === 2 ? "Continue to Level 3" : "Play Level 1";
   document.getElementById("objective").textContent = level === 1
     ? "Objective: cross the two filters at 90° to reveal and highlight the glowing stress lines."
-    : "Level 2: solve three 90° stress puzzles before time expires, avoiding coils and conveyor reversals.";
-  gears.splice(0, gears.length, ...(level === 1 ? levelOneGears : levelTwoGears));
+    : level === 2
+      ? "Level 2: solve three 90° stress puzzles before time expires, avoiding coils and conveyor reversals."
+      : "Level 3: navigate the gear lattice and solve all stress puzzles before time expires.";
+  gears.splice(0, gears.length, ...(level === 1 ? levelOneGears : level === 2 ? levelTwoGears : levelThreeGears));
 }
 
 function canvasPoint(event) {
@@ -292,6 +322,23 @@ function drawBackground(time) {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, world.width, world.height);
 
+  if (currentLevel === 3) {
+    const lattice = ctx.createLinearGradient(0, 0, world.width, world.height);
+    lattice.addColorStop(0, "rgba(15, 83, 92, .38)");
+    lattice.addColorStop(.5, "rgba(5, 12, 20, .12)");
+    lattice.addColorStop(1, "rgba(16, 52, 72, .45)");
+    ctx.fillStyle = lattice;
+    ctx.fillRect(0, 0, world.width, world.height);
+    ctx.strokeStyle = "rgba(100, 235, 232, .14)";
+    ctx.lineWidth = 2;
+    for (let x = 0; x <= world.width; x += 96) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x - 80, world.height);
+      ctx.stroke();
+    }
+  }
+
   if (currentLevel === 2) {
     ctx.fillStyle = "rgba(35, 10, 18, .42)";
     ctx.fillRect(0, 0, world.width, world.height);
@@ -386,7 +433,7 @@ function drawPlatforms() {
 }
 
 function drawMainspringObstacles(time) {
-  if (currentLevel !== 2) return;
+  if (currentLevel !== 2 && currentLevel !== 3) return;
   mainspringObstacles.forEach(obstacle => {
     ctx.save();
     ctx.translate(obstacle.x, obstacle.y);
@@ -415,7 +462,7 @@ function drawMainspringObstacles(time) {
 }
 
 function hitObstacle(time) {
-  if (currentLevel !== 2 || time < invulnerableUntil) return;
+  if (currentLevel !== 2 && currentLevel !== 3 || time < invulnerableUntil) return;
   const playerBox = {
     x: player.x - player.width / 2,
     y: player.y - player.height / 2,
@@ -458,9 +505,10 @@ function getAlignmentStrength() {
   const targets = [
     [0, Math.PI / 2],
     [Math.PI / 6, 2 * Math.PI / 3],
-    [Math.PI / 3, 5 * Math.PI / 6]
+    [Math.PI / 3, 5 * Math.PI / 6],
+    [Math.PI / 12, 7 * Math.PI / 12]
   ];
-  const target = targets[levelTwoPuzzle];
+  const target = targets[Math.min(levelTwoPuzzle, targets.length - 1)];
   const first = Math.abs(normalizedAngle(polarizers[0].angle) - normalizedAngle(target[0]));
   const second = Math.abs(normalizedAngle(polarizers[1].angle) - normalizedAngle(target[1]));
   const distance = Math.min(first, Math.PI * 2 - first) + Math.min(second, Math.PI * 2 - second);
@@ -487,7 +535,7 @@ function drawStressLines(time) {
 }
 
 function drawLevelTimer() {
-  if (currentLevel !== 2) return;
+  if (currentLevel !== 2 && currentLevel !== 3) return;
   const minutes = Math.floor(levelTimeRemaining / 60);
   const seconds = Math.ceil(levelTimeRemaining % 60);
   const text = `${minutes}:${seconds.toString().padStart(2, "0")}`;
@@ -527,7 +575,7 @@ function drawLevelHud() {
 
   if (currentLevel === 2) {
     ctx.fillStyle = "#76efff";
-    ctx.fillText(`STRESS PUZZLE ${levelTwoPuzzle + 1}/3`, 32, 89);
+    ctx.fillText(`STRESS PUZZLE ${Math.min(levelTwoPuzzle + 1, currentLevel === 3 ? 4 : 3)}/${currentLevel === 3 ? 4 : 3}`, 32, 89);
   }
 
   ctx.fillStyle = "#f1d18a";
@@ -590,13 +638,13 @@ function update(dt) {
   if (levelComplete) return;
 
   const time = performance.now() / 1000;
-  if (currentLevel === 2) {
+  if (currentLevel === 2 || currentLevel === 3) {
     levelTimeRemaining = Math.max(0, levelTimeRemaining - dt);
     if (levelTimeRemaining <= 0) {
       levelComplete = true;
       document.getElementById("completion-title").textContent = "Time Expired";
-      document.querySelector(".completion-card p").textContent = "The mainspring slipped. Regroup and try Level 2 again.";
-      continueButton.textContent = "Retry Level 2";
+      document.querySelector(".completion-card p").textContent = `The mainspring slipped. Regroup and try Level ${currentLevel} again.`;
+      continueButton.textContent = `Retry Level ${currentLevel}`;
       completionOverlay.hidden = false;
       continueButton.focus();
       playTone(85, .45, "sawtooth", .05);
@@ -604,7 +652,7 @@ function update(dt) {
     }
   }
   mainspringObstacles.forEach(obstacle => {
-    if (currentLevel !== 2) return;
+    if (currentLevel !== 2 && currentLevel !== 3) return;
     const range = obstacle.endX - obstacle.startX;
     obstacle.x = obstacle.startX + (Math.sin(time * obstacle.speed / 70 + obstacle.phase) + 1) * range / 2;
   });
@@ -628,16 +676,17 @@ function update(dt) {
   } else {
     alignmentHold = Math.max(0, alignmentHold - dt * 1.5);
   }
-  if (alignmentHold >= 1.2 && currentLevel === 2) {
+  if (alignmentHold >= 1.2 && (currentLevel === 2 || currentLevel === 3)) {
     levelTwoPuzzle++;
     alignmentHold = 0;
     playTone(680 + levelTwoPuzzle * 90, .25, "triangle", .045);
-    if (levelTwoPuzzle >= 3) {
+    const requiredPuzzles = currentLevel === 3 ? 4 : 3;
+    if (levelTwoPuzzle >= requiredPuzzles) {
       levelComplete = true;
       score = 1000 + Math.round(levelTimeRemaining * 10);
-      document.getElementById("completion-title").textContent = "Level 2 Complete";
+      document.getElementById("completion-title").textContent = `Level ${currentLevel} Complete`;
       document.querySelector(".completion-card p").textContent = "All stress patterns resolved. The advanced pocketwatch mechanism is aligned.";
-      continueButton.textContent = "Play Level 1";
+      continueButton.textContent = currentLevel === 2 ? "Continue to Level 3" : "Play Level 1";
       completionOverlay.hidden = false;
       continueButton.focus();
       playTone(880, .5, "sine", .055);
