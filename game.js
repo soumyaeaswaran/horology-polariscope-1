@@ -124,6 +124,7 @@ let levelTwoPuzzle = 0;
 let audioContext = null;
 let crystalCount = 0;
 let advancedPuzzleComplete = false;
+let combinedCrystalRequirement = 2;
 const stressLineStages = [false, false, false, false];
 const advancedGearHazards = [
   { x: 430, y: 455, radius: 34, startX: 320, endX: 620, speed: 54, phase: .4 },
@@ -234,7 +235,7 @@ window.addEventListener("keydown", event => {
     selectFilter(Number(key) - 1);
     activatePolariscope();
   }
-  if (!event.repeat && key === "enter" && currentLevel === 3) activateNodeSequence();
+  if (!event.repeat && key === "enter" && (currentLevel === 3 || currentLevel === 4)) activateNodeSequence();
   if (!event.repeat && (key === "q" || key === "e")) activatePolariscope();
 });
 
@@ -267,6 +268,7 @@ function startLevel(level) {
   reversalWarningUntil = 0;
   levelTimeRemaining = level === 2 ? 75 : level === 3 ? 45 : level === 4 ? 40 : 0;
   levelTwoPuzzle = 0;
+  combinedCrystalRequirement = 2;
   advancedPuzzleComplete = false;
   stressLineStages.fill(false);
   crystalCount = 0;
@@ -343,17 +345,23 @@ function activateNodeSequence() {
     playTone(95, .16, "square", .035);
     return;
   }
+  if (currentLevel === 4 && crystalCount < combinedCrystalRequirement) {
+    playTone(95, .16, "square", .035);
+    reversalWarningUntil = performance.now() + 1400;
+    return;
+  }
   polariscopeNodes[activeIndex].status = "completed";
   stressLineStages[activeIndex] = true;
   advancedPuzzleComplete = stressLineStages.every(Boolean);
   levelTwoPuzzle = Math.min(levelTwoPuzzle + 1, 3);
+  if (currentLevel === 4) combinedCrystalRequirement = Math.min(crystals.length, combinedCrystalRequirement + 2);
   if (activeIndex + 1 < polariscopeNodes.length) {
     polariscopeNodes[activeIndex + 1].status = "active";
   } else {
     levelComplete = true;
     score = 1000 + Math.round(levelTimeRemaining * 10);
-    document.getElementById("completion-title").textContent = "Level 3 Complete";
-    document.querySelector(".completion-card p").textContent = "All four stress lines and polariscope nodes activated in the correct sequence.";
+    document.getElementById("completion-title").textContent = `Level ${currentLevel} Complete`;
+    document.querySelector(".completion-card p").textContent = "All combined stress lines, crystals, and polariscope nodes are synchronized.";
     continueButton.textContent = "Play Level 1";
     completionOverlay.hidden = false;
     continueButton.focus();
@@ -363,7 +371,7 @@ function activateNodeSequence() {
 
 canvas.addEventListener("pointerdown", event => {
   pointer = canvasPoint(event);
-  if (currentLevel === 3) {
+  if (currentLevel === 3 || currentLevel === 4) {
     const node = polariscopeNodes.find(item => Math.hypot(pointer.x - item.x, pointer.y - item.y) <= item.radius + 10);
     if (node) {
       if (node.status === "locked") {
@@ -473,7 +481,7 @@ function drawBackground(time) {
     }
   }
 
-  if (currentLevel === 3) {
+  if (currentLevel === 3 || currentLevel === 4) {
     const lattice = ctx.createLinearGradient(0, 0, world.width, world.height);
     lattice.addColorStop(0, "rgba(15, 83, 92, .38)");
     lattice.addColorStop(.5, "rgba(5, 12, 20, .12)");
@@ -834,7 +842,7 @@ function drawStressLines(time) {
   }
   ctx.restore();
 
-  if (currentLevel === 3) {
+  if (currentLevel === 3 || currentLevel === 4) {
     ctx.save();
     ctx.globalCompositeOperation = "screen";
     ctx.strokeStyle = "#76efff";
@@ -892,9 +900,9 @@ function drawLevelHud() {
   ctx.fillStyle = "#76efff";
   ctx.fillRect(32, 72, 230 * progress / 100, 8);
 
-  if (currentLevel === 2) {
+  if (currentLevel === 2 || currentLevel === 4) {
     ctx.fillStyle = "#76efff";
-    ctx.fillText(`STRESS PUZZLE ${Math.min(levelTwoPuzzle + 1, currentLevel === 3 ? 4 : 3)}/${currentLevel === 3 ? 4 : 3}`, 32, 89);
+    ctx.fillText(`STRESS PUZZLE ${Math.min(levelTwoPuzzle + 1, 4)}/4`, 32, 89);
   }
 
   ctx.fillStyle = "#f1d18a";
@@ -904,10 +912,14 @@ function drawLevelHud() {
   ctx.fillText(`LIVES ${"♥".repeat(lives)}`, 942, 82);
   ctx.fillStyle = "#74faff";
   ctx.fillText(`CRYSTALS ${crystalCount}/${crystals.length}`, 942, 103);
+  if (currentLevel === 4) {
+    ctx.fillStyle = "#ffd170";
+    ctx.fillText(`NEXT NODE NEEDS ${combinedCrystalRequirement} CRYSTALS`, 942, 124);
+  }
   ctx.fillStyle = "#bfb49f";
   ctx.font = "12px system-ui";
   ctx.fillText(currentLevel === 1 ? "Rotate both filters to a 90° cross." : "Use the moving conveyors to reach the filters.", 942, 61);
-  if (currentLevel === 3) {
+  if (currentLevel === 3 || currentLevel === 4) {
     const completed = polariscopeNodes.filter(node => node.status === "completed").length;
     ctx.fillText(`NODES ${completed}/4`, 942, 82);
   }
@@ -953,7 +965,7 @@ function drawPolarizers(time) {
 }
 
 function drawPolariscopeNodes(time) {
-  if (currentLevel !== 3) return;
+  if (currentLevel !== 3 && currentLevel !== 4) return;
   polariscopeNodes.forEach((node, index) => {
     const pulse = .65 + Math.sin(time * .006 + index) * .35;
     ctx.save();
