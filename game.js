@@ -161,6 +161,10 @@ let advancedPuzzleComplete = false;
 let combinedCrystalRequirement = 2;
 let chronometerStage = 1;
 let chronometerPulse = 0;
+let gamePaused = true;
+let gameOver = false;
+let musicTimer = null;
+let musicNote = 0;
 const stressLineStages = [false, false, false, false, false, false];
 const advancedGearHazards = [
   { x: 430, y: 455, radius: 34, startX: 320, endX: 620, speed: 54, phase: .4 },
@@ -189,10 +193,66 @@ const mainspringObstacles = [
 let disappearingPlatformWarning = 0;
 const completionOverlay = document.getElementById("completion");
 const continueButton = document.getElementById("continue-button");
+const restartButton = document.getElementById("restart-button");
+const pauseButton = document.getElementById("pause-button");
+const resumeButton = document.getElementById("resume-button");
+const restartToolbar = document.getElementById("restart-toolbar");
+const menuButton = document.getElementById("menu-button");
+const startButton = document.getElementById("start-button");
+const mainMenu = document.getElementById("main-menu");
+const pauseScreen = document.getElementById("pause-screen");
 const ratingElement = document.createElement("p");
 ratingElement.id = "level-rating";
 ratingElement.setAttribute("aria-live", "polite");
 completionOverlay.querySelector(".completion-card").insertBefore(ratingElement, continueButton);
+
+function beginMusic() {
+  if (musicTimer) return;
+  const notes = [110, 130.81, 146.83, 164.81];
+  musicTimer = window.setInterval(() => {
+    if (gamePaused || gameOver || levelComplete) return;
+    playTone(notes[musicNote % notes.length], .8, "triangle", .012);
+    musicNote++;
+  }, 900);
+}
+
+function setPaused(paused) {
+  gamePaused = paused;
+  pauseScreen.hidden = !paused;
+  pauseButton.textContent = paused ? "Resume" : "Pause";
+  keys.clear();
+}
+
+startButton.addEventListener("click", () => {
+  mainMenu.hidden = true;
+  gamePaused = false;
+  startLevel(1);
+  beginMusic();
+});
+
+document.querySelectorAll("[data-level]").forEach(button => {
+  button.addEventListener("click", () => {
+    mainMenu.hidden = true;
+    gamePaused = false;
+    startLevel(Number(button.dataset.level));
+    beginMusic();
+  });
+});
+
+pauseButton.addEventListener("click", () => setPaused(!gamePaused));
+resumeButton.addEventListener("click", () => setPaused(false));
+restartToolbar.addEventListener("click", () => startLevel(currentLevel));
+restartButton.addEventListener("click", () => {
+  completionOverlay.hidden = true;
+  startLevel(currentLevel);
+});
+menuButton.addEventListener("click", () => {
+  gamePaused = true;
+  mainMenu.hidden = false;
+  completionOverlay.hidden = true;
+  pauseScreen.hidden = true;
+  keys.clear();
+});
 
 function playTone(frequency, duration = .12, type = "sine", volume = .035) {
   try {
@@ -275,6 +335,10 @@ let lastTime = performance.now();
 
 window.addEventListener("keydown", event => {
   const key = event.key.toLower();
+  if (key === "escape" && mainMenu.hidden) {
+    setPaused(!gamePaused);
+    return;
+  }
   if (["arrowleft", "arrowright", "arrowup", "w", "a", "d", " ", "q", "e", "1", "2", "3", "4", "enter"].includes(key)) {
     event.preventDefault();
   }
@@ -297,8 +361,16 @@ window.addEventListener("blur", () => keys.clear());
 
 continueButton.addEventListener("click", () => {
   completionOverlay.hidden = true;
+  gameOver = false;
+  if (document.getElementById("completion-title").textContent === "Game Over") {
+    startLevel(currentLevel);
+    return;
+  }
   if (document.getElementById("completion-title").textContent === "Time Expired") {
     startLevel(currentLevel);
+  } else if (document.getElementById("completion-title").textContent === "Victory") {
+    totalScore = 0;
+    startLevel(1);
   } else if (currentLevel === 1) {
     startLevel(2);
   } else if (currentLevel === 2) {
@@ -315,6 +387,8 @@ continueButton.addEventListener("click", () => {
 function startLevel(level) {
   currentLevel = level;
   levelComplete = false;
+  gameOver = false;
+  gamePaused = false;
   levelStartedAt = performance.now();
   difficulty = level;
   alignmentHold = 0;
@@ -374,6 +448,7 @@ function startLevel(level) {
         : level === 4
           ? "Level 4: traverse the moving factory machinery and synchronize the final stress sequence."
           : "Level 5: synchronize the chronometer inside the grand pocketwatch core.";
+  ratingElement.textContent = "";
   gears.splice(0, gears.length, ...(level === 1 ? levelOneGears : level === 2 ? levelTwoGears : level === 3 ? levelThreeGears : level === 4 ? levelFourGears : levelFiveGears));
 }
 
@@ -431,11 +506,11 @@ function activateNodeSequence() {
     score = calculateLevelScore();
     totalScore += score;
     lastRating = calculateRating();
-    document.getElementById("completion-title").textContent = `Level ${currentLevel} Complete`;
+    document.getElementById("completion-title").textContent = currentLevel === 5 ? "Victory" : `Level ${currentLevel} Complete`;
     document.querySelector(".completion-card p").textContent = currentLevel === 5
       ? "All six final stress routes and polariscope nodes are synchronized."
       : "All combined stress lines, crystals, and polariscope nodes are synchronized.";
-    continueButton.textContent = "Play Level 1";
+    continueButton.textContent = currentLevel === 5 ? "New Run" : "Continue";
     showLevelReward();
     completionOverlay.hidden = false;
     continueButton.focus();
@@ -888,9 +963,14 @@ function hitObstacle(time) {
     checkpoint = { x: activeCheckpoint.x, y: activeCheckpoint.y };
   }
   if (lives <= 0) {
-    lives = 3;
-    player.x = checkpoint.x;
-    player.y = checkpoint.y;
+    gameOver = true;
+    levelComplete = true;
+    document.getElementById("completion-title").textContent = "Game Over";
+    document.querySelector(".completion-card p").textContent = "The chronometer stopped. Restart the level and try again.";
+    continueButton.textContent = "Retry Level";
+    ratingElement.textContent = "MECHANISM OFFLINE";
+    completionOverlay.hidden = false;
+    continueButton.focus();
   }
 }
 
@@ -1452,7 +1532,7 @@ function drawPlayer() {
 function frame(now) {
   const dt = Math.min((now - lastTime) / 1000, .033);
   lastTime = now;
-  update(dt);
+  if (!gamePaused && !gameOver) update(dt);
   drawBackground(now);
   drawPlatforms();
   drawCheckpoints(now);
