@@ -29,6 +29,14 @@ const platforms = [
   { x: 718, y: 322, width: 150, height: 16 }
 ];
 
+const polarizers = [
+  { x: 340, y: 235, radius: 43, angle: 10, selected: true, target: Math.PI / 4 },
+  { x: 620, y: 235, radius: 43, angle: Math.PI + .18, selected: false, target: 3 * Math.PI / 4 }
+];
+
+let draggingFilter = null;
+let pointer = { x: 0, y: 0 };
+
 const gears = [
   { x: 175, y: 150, r: 92, teeth: 16, speed: .18, color: "#b98734" },
   { x: 785, y: 135, r: 76, teeth: 14, speed: -.24, color: "#d1a04a" },
@@ -48,7 +56,7 @@ let lastTime = performance.now();
 
 window.addEventListener("keydown", event => {
   const key = event.key.toLower();
-  if (["arrowleft", "arrowright", "arrowup", "w", "a", "d", " "].includes(key)) {
+  if (["arrowleft", "arrowright", "arrowup", "w", "a", "d", " ", "q", "e", "1", "2"].includes(key)) {
     event.preventDefault();
   }
   keys.add(key);
@@ -56,10 +64,46 @@ window.addEventListener("keydown", event => {
     player.vy = -player.jumpSpeed;
     player.grounded = false;
   }
+  if (!event.repeat && (key === "1" || key === "2")) selectFilter(Number(key) - 1);
 });
 
 window.addEventListener("keyup", event => keys.delete(event.key.toLower()));
 window.addEventListener("blur", () => keys.clear());
+
+function canvasPoint(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - rect.left) * canvas.width / rect.width,
+    y: (event.clientY - rect.top) * canvas.height / rect.height
+  };
+}
+
+function selectFilter(index) {
+  polarizers.forEach((filter, i) => { filter.selected = i === index; });
+}
+
+canvas.addEventListener("pointerdown", event => {
+  pointer = canvasPoint(event);
+  const filter = polarizers.find(item => Math.hypot(pointer.x - item.x, pointer.y - item.y) <= item.radius + 12);
+  if (filter) {
+    draggingFilter = filter;
+    selectFilter(polarizers.indexOf(filter));
+    canvas.setPointerCapture(event.pointerId);
+  }
+});
+
+canvas.addEventListener("pointermove", event => {
+  if (!draggingFilter) return;
+  pointer = canvasPoint(event);
+  draggingFilter.angle = Math.atan2(pointer.y - draggingFilter.y, pointer.x - draggingFilter.x);
+});
+
+canvas.addEventListener("pointerup", event => {
+  draggingFilter = null;
+  canvas.releasePointerCapture(event.pointerId);
+});
+
+canvas.addEventListener("pointercancel", () => { draggingFilter = null; });
 
 function drawGear(gear, time) {
   const angle = time * gear.speed;
@@ -158,6 +202,73 @@ function drawPlatforms() {
   });
 }
 
+function normalizedAngle(angle) {
+  return ((angle % Math.PI) + Math.PI) % Math.PI;
+}
+
+function filterAlignment() {
+  const difference = Math.abs(normalizedAngle(polarizers[0].angle) - normalizedAngle(polarizers[1].angle));
+  return Math.min(difference, Math.PI - difference);
+}
+
+function drawStressLines(time) {
+  const alignment = filterAlignment();
+  const strength = Math.max(0, 1 - alignment / (.16));
+  if (strength <= 0) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  ctx.lineWidth = 1.5 + strength * 2;
+  ctx.shadowBlur = 18;
+  ctx.shadowColor = "#72eaff";
+  for (let i = -7; i <= 7; i++) {
+    ctx.strokeStyle = `rgba(${80 + i * 3}, ${220 + i * 2}, 255, ${.12 + strength * .42})`;
+    ctx.beginPath();
+    ctx.moveTo(390, 235 + i * 8);
+    ctx.bezierCurveTo(445, 175 + i * 11, 515, 295 - i * 9, 570, 235 + i * 8);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPolarizers(time) {
+  drawStressLines(time);
+  polarizers.forEach((filter, index) => {
+    ctx.save();
+    ctx.translate(filter.x, filter.y);
+
+    ctx.fillStyle = "rgba(5, 8, 12, .88)";
+    ctx.strokeStyle = filter.selected ? "#76efff" : "#d2a357";
+    ctx.lineWidth = filter.selected ? 4 : 2;
+    ctx.shadowBlur = filter.selected ? 18 : 8;
+    ctx.shadowColor = filter.selected ? "#76efff" : "#d2a357";
+    ctx.beginPath();
+    ctx.arc(0, 0, filter.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.rotate(filter.angle);
+    ctx.shadowBlur = 0;
+    const cross = ctx.createLinearGradient(-filter.radius, 0, filter.radius, 0);
+    cross.addColorStop(0, "rgba(91, 196, 219, .12)");
+    cross.addColorStop(.5, "rgba(220, 250, 255, .78)");
+    cross.addColorStop(1, "rgba(91, 196, 219, .12)");
+    ctx.fillStyle = cross;
+    ctx.fillRect(-filter.radius + 7, -4, filter.radius * 2 - 14, 8);
+    ctx.strokeStyle = "#f5d49a";
+    ctx.beginPath();
+    ctx.moveTo(-filter.radius + 10, 0);
+    ctx.lineTo(filter.radius - 10, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = filter.selected ? "#76efff" : "#d2a357";
+    ctx.font = "bold 14px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText(`FILTER ${index + 1}`, filter.x, filter.y + filter.radius + 20);
+  });
+}
+
 function overlaps(a, b) {
   return a.x < b.x + b.width &&
     a.x + a.width > b.x &&
@@ -166,6 +277,12 @@ function overlaps(a, b) {
 }
 
 function update(dt) {
+  const selectedFilter = polarizers.find(item => item.selected);
+  if (selectedFilter) {
+    const rotateDirection = (keys.has("e") ? 1 : 0) - (keys.has("q") ? 1 : 0);
+    selectedFilter.angle += rotateDirection * 1.8 * dt;
+  }
+
   const moveLeft = keys.has("arrowleft") || keys.has("a");
   const moveRight = keys.has("arrowright") || keys.has("d");
   const direction = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
@@ -275,6 +392,7 @@ function frame(now) {
   update(dt);
   drawBackground(now);
   drawPlatforms();
+  drawPolarizers(now);
   drawPlayer();
   requestAnimationFrame(frame);
 }
