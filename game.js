@@ -39,7 +39,10 @@ const levelTwoPlatforms = [
   { x: 580, y: 205, width: 135, height: 18, conveyor: true, range: 65, speed: 90 }
 ];
 
-levelTwoPlatforms.forEach(platform => { platform.startX = platform.x; });
+levelTwoPlatforms.forEach(platform => {
+  platform.startX = platform.x;
+  if (platform.conveyor) platform.direction = 1;
+});
 let platforms = levelOnePlatforms;
 
 const polarizers = [
@@ -55,6 +58,8 @@ let score = 0;
 let lives = 3;
 let checkpoint = { x: world.width / 2, y: world.height / 2 + 70 };
 let invulnerableUntil = 0;
+let polariscopeActivations = 0;
+let reversalWarningUntil = 0;
 const mainspringObstacles = [
   { x: 180, y: 475, radius: 18, startX: 180, endX: 390, speed: 72, phase: 0 },
   { x: 610, y: 475, radius: 18, startX: 610, endX: 760, speed: -58, phase: 1.4 },
@@ -99,7 +104,11 @@ window.addEventListener("keydown", event => {
     player.vy = -player.jumpSpeed;
     player.grounded = false;
   }
-  if (!event.repeat && (key === "1" || key === "2")) selectFilter(Number(key) - 1);
+  if (!event.repeat && (key === "1" || key === "2")) {
+    selectFilter(Number(key) - 1);
+    activatePolariscope();
+  }
+  if (!event.repeat && (key === "q" || key === "e")) activatePolariscope();
 });
 
 window.addEventListener("keyup", event => keys.delete(event.key.toLower()));
@@ -121,9 +130,14 @@ function startLevel(level) {
   score = 0;
   lives = 3;
   invulnerableUntil = 0;
+  polariscopeActivations = 0;
+  reversalWarningUntil = 0;
   platforms = level === 1 ? levelOnePlatforms : levelTwoPlatforms;
   platforms.forEach(platform => {
-    if (platform.conveyor) platform.x = platform.startX;
+    if (platform.conveyor) {
+      platform.x = platform.startX;
+      platform.direction = 1;
+    }
   });
   polarizers[0].angle = level === 1 ? .18 : .35;
   polarizers[1].angle = level === 1 ? 2.82 : 2.58;
@@ -163,12 +177,22 @@ function selectFilter(index) {
   polarizers.forEach((filter, i) => { filter.selected = i === index; });
 }
 
+function activatePolariscope() {
+  polariscopeActivations++;
+  if (polariscopeActivations % 3 !== 0) return;
+  platforms.forEach(platform => {
+    if (platform.conveyor) platform.direction *= -1;
+  });
+  reversalWarningUntil = performance.now() + 2200;
+}
+
 canvas.addEventListener("pointerdown", event => {
   pointer = canvasPoint(event);
   const filter = polarizers.find(item => Math.hypot(pointer.x - item.x, pointer.y - item.y) <= item.radius + 12);
   if (filter) {
     draggingFilter = filter;
     selectFilter(polarizers.indexOf(filter));
+    activatePolariscope();
     canvas.setPointerCapture(event.pointerId);
   }
 });
@@ -283,6 +307,24 @@ function drawBackground(time) {
   });
 }
 
+function drawReversalWarning(time) {
+  if (time >= reversalWarningUntil) return;
+  const pulse = .65 + Math.sin(time * .015) * .35;
+  ctx.save();
+  ctx.fillStyle = `rgba(255, 82, 112, ${.18 + pulse * .22})`;
+  ctx.strokeStyle = `rgba(255, 175, 190, ${.7 + pulse * .3})`;
+  ctx.lineWidth = 3;
+  ctx.shadowBlur = 22;
+  ctx.shadowColor = "#ff375f";
+  ctx.fillRect(310, 92, 340, 54);
+  ctx.strokeRect(310, 92, 340, 54);
+  ctx.fillStyle = "#fff1f3";
+  ctx.font = "bold 18px system-ui";
+  ctx.textAlign = "center";
+  ctx.fillText("CONVEYOR DIRECTIONS REVERSED", 480, 126);
+  ctx.restore();
+}
+
 function drawPlatforms() {
   platforms.forEach(platform => {
     ctx.fillStyle = "#241b14";
@@ -298,9 +340,16 @@ function drawPlatforms() {
       ctx.fillStyle = "#76efff";
       for (let x = platform.x + 12; x < platform.x + platform.width - 8; x += 28) {
         ctx.beginPath();
-        ctx.moveTo(x, platform.y + 13);
-        ctx.lineTo(x + 8, platform.y + 8);
-        ctx.lineTo(x + 16, platform.y + 13);
+        const direction = platform.direction || 1;
+        if (direction > 0) {
+          ctx.moveTo(x, platform.y + 13);
+          ctx.lineTo(x + 8, platform.y + 8);
+          ctx.lineTo(x + 16, platform.y + 13);
+        } else {
+          ctx.moveTo(x + 16, platform.y + 13);
+          ctx.lineTo(x + 8, platform.y + 8);
+          ctx.lineTo(x, platform.y + 13);
+        }
         ctx.stroke();
       }
     }
@@ -486,7 +535,7 @@ function update(dt) {
   platforms.forEach(platform => {
     if (platform.conveyor) {
       const previousX = platform.x;
-      platform.x = platform.startX + Math.sin(time * platform.speed / 40) * platform.range;
+      platform.x = platform.startX + Math.sin(time * platform.speed / 40 * platform.direction) * platform.range;
       const playerStanding = player.grounded &&
         player.y + player.height / 2 >= platform.y - 1 &&
         player.y + player.height / 2 <= platform.y + 5 &&
@@ -631,6 +680,7 @@ function frame(now) {
   drawPolarizers(now);
   drawPlayer();
   drawLevelHud();
+  drawReversalWarning(now);
   requestAnimationFrame(frame);
 }
 
