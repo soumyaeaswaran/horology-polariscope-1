@@ -5,6 +5,7 @@ const ctx = canvas.getContext("2d");
 
 const world = { width: canvas.width, height: canvas.height };
 const keys = new Set();
+let currentLevel = 1;
 const player = {
   x: world.width / 2,
   y: world.height / 2 + 70,
@@ -22,12 +23,24 @@ const player = {
   walkPhase: 0
 };
 
-const platforms = [
+const levelOnePlatforms = [
   { x: 0, y: 492, width: world.width, height: 48 },
   { x: 285, y: 382, width: 390, height: 18 },
   { x: 92, y: 322, width: 150, height: 16 },
   { x: 718, y: 322, width: 150, height: 16 }
 ];
+
+const levelTwoPlatforms = [
+  { x: 0, y: 492, width: 170, height: 48 },
+  { x: 790, y: 492, width: 170, height: 48 },
+  { x: 250, y: 402, width: 150, height: 18, conveyor: true, range: 72, speed: 64 },
+  { x: 520, y: 342, width: 150, height: 18, conveyor: true, range: 90, speed: 82 },
+  { x: 270, y: 270, width: 130, height: 18, conveyor: true, range: 55, speed: 70 },
+  { x: 580, y: 205, width: 135, height: 18, conveyor: true, range: 65, speed: 90 }
+];
+
+levelTwoPlatforms.forEach(platform => { platform.startX = platform.x; });
+let platforms = levelOnePlatforms;
 
 const polarizers = [
   { x: 340, y: 235, radius: 43, angle: .18, selected: true, target: 0 },
@@ -42,13 +55,22 @@ let score = 0;
 const completionOverlay = document.getElementById("completion");
 const continueButton = document.getElementById("continue-button");
 
-const gears = [
+const levelOneGears = [
   { x: 175, y: 150, r: 92, teeth: 16, speed: .18, color: "#b98734" },
   { x: 785, y: 135, r: 76, teeth: 14, speed: -.24, color: "#d1a04a" },
   { x: 120, y: 430, r: 68, teeth: 12, speed: -.31, color: "#8f6429" },
   { x: 850, y: 425, r: 96, teeth: 18, speed: .14, color: "#ad7c2f" },
   { x: 480, y: 95, r: 48, teeth: 10, speed: -.42, color: "#d8ad5f" }
 ];
+const levelTwoGears = [
+  { x: 105, y: 145, r: 82, teeth: 18, speed: .22, color: "#d7a751" },
+  { x: 245, y: 155, r: 58, teeth: 12, speed: -.34, color: "#806029" },
+  { x: 850, y: 120, r: 102, teeth: 20, speed: -.16, color: "#be8a35" },
+  { x: 735, y: 315, r: 54, teeth: 11, speed: .38, color: "#d1a14a" },
+  { x: 480, y: 92, r: 38, teeth: 9, speed: -.48, color: "#f0cc78" },
+  { x: 160, y: 390, r: 44, teeth: 10, speed: .44, color: "#a97830" }
+];
+const gears = levelOneGears.map(gear => ({ ...gear }));
 
 const particles = Array.from({ length: 42 }, (_, i) => ({
   x: (i * 83 + 37) % world.width,
@@ -77,14 +99,41 @@ window.addEventListener("blur", () => keys.clear());
 
 continueButton.addEventListener("click", () => {
   completionOverlay.hidden = true;
+  if (currentLevel === 1) {
+    startLevel(2);
+  } else {
+    startLevel(1);
+  }
+});
+
+function startLevel(level) {
+  currentLevel = level;
   levelComplete = false;
   alignmentHold = 0;
   score = 0;
-  polarizers[0].angle = .18;
-  polarizers[1].angle = 2.82;
+  platforms = level === 1 ? levelOnePlatforms : levelTwoPlatforms;
+  platforms.forEach(platform => {
+    if (platform.conveyor) platform.x = platform.startX;
+  });
+  polarizers[0].angle = level === 1 ? .18 : .35;
+  polarizers[1].angle = level === 1 ? 2.82 : 2.58;
   polarizers[0].selected = true;
   polarizers[1].selected = false;
-});
+  player.x = level === 1 ? world.width / 2 : 85;
+  player.y = level === 1 ? world.height / 2 + 70 : 445;
+  player.vx = 0;
+  player.vy = 0;
+  player.grounded = false;
+  document.getElementById("completion-title").textContent = level === 1 ? "Level 1 Complete" : "Level 2 Complete";
+  document.querySelector(".completion-card p").textContent = level === 1
+    ? "Stress pattern resolved. The pocketwatch mechanism is aligned."
+    : "The advanced mechanism is aligned.";
+  continueButton.textContent = level === 1 ? "Continue to Level 2" : "Play Level 1";
+  document.querySelectorAll(".instructions")[1].textContent = level === 1
+    ? "Objective: cross the two filters at 90° to reveal and highlight the glowing stress lines."
+    : "Level 2: use moving conveyors to cross the filters at 90°.";
+  gears.splice(0, gears.length, ...(level === 1 ? levelOneGears : levelTwoGears));
+}
 
 function canvasPoint(event) {
   const rect = canvas.getBoundingClientRect();
@@ -174,6 +223,19 @@ function drawBackground(time) {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, world.width, world.height);
 
+  if (currentLevel === 2) {
+    ctx.fillStyle = "rgba(35, 10, 18, .42)";
+    ctx.fillRect(0, 0, world.width, world.height);
+    ctx.strokeStyle = "rgba(255, 86, 111, .12)";
+    ctx.lineWidth = 7;
+    for (let x = 40; x < world.width; x += 80) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + 35, world.height);
+      ctx.stroke();
+    }
+  }
+
   ctx.strokeStyle = "rgba(210, 167, 90, .12)";
   ctx.lineWidth = 1;
   for (let i = 0; i < 22; i++) {
@@ -215,6 +277,17 @@ function drawPlatforms() {
     ctx.moveTo(platform.x, platform.y + 1);
     ctx.lineTo(platform.x + platform.width, platform.y + 1);
     ctx.stroke();
+
+    if (platform.conveyor) {
+      ctx.fillStyle = "#76efff";
+      for (let x = platform.x + 12; x < platform.x + platform.width - 8; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x, platform.y + 13);
+        ctx.lineTo(x + 8, platform.y + 8);
+        ctx.lineTo(x + 16, platform.y + 13);
+        ctx.stroke();
+      }
+    }
   });
 }
 
@@ -264,7 +337,7 @@ function drawLevelHud() {
   ctx.fillStyle = "#f1d18a";
   ctx.font = "bold 14px system-ui";
   ctx.textAlign = "left";
-  ctx.fillText("LEVEL 1  •  ALIGN THE CROSS-FILTERS", 32, 41);
+  ctx.fillText(`LEVEL ${currentLevel}  •  ALIGN THE CROSS-FILTERS`, 32, 41);
   ctx.fillStyle = "#76efff";
   ctx.fillText(`ALIGNMENT  ${progress}%`, 32, 62);
   ctx.fillStyle = "#d2a357";
@@ -277,7 +350,7 @@ function drawLevelHud() {
   ctx.fillText(`SCORE ${score.toString().padStart(5, "0")}`, 942, 41);
   ctx.fillStyle = "#bfb49f";
   ctx.font = "12px system-ui";
-  ctx.fillText("Rotate both filters to a 90° cross.", 942, 61);
+  ctx.fillText(currentLevel === 1 ? "Rotate both filters to a 90° cross." : "Use the moving conveyors to reach the filters.", 942, 61);
   ctx.restore();
 }
 
@@ -329,6 +402,20 @@ function overlaps(a, b) {
 function update(dt) {
   if (levelComplete) return;
 
+  const time = performance.now() / 1000;
+  platforms.forEach(platform => {
+    if (platform.conveyor) {
+      const previousX = platform.x;
+      platform.x = platform.startX + Math.sin(time * platform.speed / 40) * platform.range;
+      const playerStanding = player.grounded &&
+        player.y + player.height / 2 >= platform.y - 1 &&
+        player.y + player.height / 2 <= platform.y + 5 &&
+        player.x + player.width / 2 > platform.x &&
+        player.x - player.width / 2 < platform.x + platform.width;
+      if (playerStanding) player.x += platform.x - previousX;
+    }
+  });
+
   const strength = getAlignmentStrength();
   if (strength > 0) {
     alignmentHold += dt;
@@ -339,6 +426,7 @@ function update(dt) {
   if (alignmentHold >= 1.2) {
     levelComplete = true;
     score = 1000;
+    document.getElementById("completion-title").textContent = `Level ${currentLevel} Complete`;
     completionOverlay.hidden = false;
     continueButton.focus();
   }
