@@ -30,12 +30,17 @@ const platforms = [
 ];
 
 const polarizers = [
-  { x: 340, y: 235, radius: 43, angle: 10, selected: true, target: Math.PI / 4 },
-  { x: 620, y: 235, radius: 43, angle: Math.PI + .18, selected: false, target: 3 * Math.PI / 4 }
+  { x: 340, y: 235, radius: 43, angle: .18, selected: true, target: 0 },
+  { x: 620, y: 235, radius: 43, angle: 2.82, selected: false, target: Math.PI / 2 }
 ];
 
 let draggingFilter = null;
 let pointer = { x: 0, y: 0 };
+let alignmentHold = 0;
+let levelComplete = false;
+let score = 0;
+const completionOverlay = document.getElementById("completion");
+const continueButton = document.getElementById("continue-button");
 
 const gears = [
   { x: 175, y: 150, r: 92, teeth: 16, speed: .18, color: "#b98734" },
@@ -69,6 +74,17 @@ window.addEventListener("keydown", event => {
 
 window.addEventListener("keyup", event => keys.delete(event.key.toLower()));
 window.addEventListener("blur", () => keys.clear());
+
+continueButton.addEventListener("click", () => {
+  completionOverlay.hidden = true;
+  levelComplete = false;
+  alignmentHold = 0;
+  score = 0;
+  polarizers[0].angle = .18;
+  polarizers[1].angle = 2.82;
+  polarizers[0].selected = true;
+  polarizers[1].selected = false;
+});
 
 function canvasPoint(event) {
   const rect = canvas.getBoundingClientRect();
@@ -203,17 +219,21 @@ function drawPlatforms() {
 }
 
 function normalizedAngle(angle) {
-  return ((angle % Math.PI) + Math.PI) % Math.PI;
+  return ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
 }
 
 function filterAlignment() {
   const difference = Math.abs(normalizedAngle(polarizers[0].angle) - normalizedAngle(polarizers[1].angle));
-  return Math.min(difference, Math.PI - difference);
+  const shortest = Math.min(difference, Math.PI * 2 - difference);
+  return Math.abs(shortest - Math.PI / 2);
+}
+
+function getAlignmentStrength() {
+  return Math.max(0, 1 - filterAlignment() / .16);
 }
 
 function drawStressLines(time) {
-  const alignment = filterAlignment();
-  const strength = Math.max(0, 1 - alignment / (.16));
+  const strength = getAlignmentStrength();
   if (strength <= 0) return;
 
   ctx.save();
@@ -228,6 +248,36 @@ function drawStressLines(time) {
     ctx.bezierCurveTo(445, 175 + i * 11, 515, 295 - i * 9, 570, 235 + i * 8);
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+function drawLevelHud() {
+  const strength = getAlignmentStrength();
+  const progress = Math.min(100, Math.round(strength * 100));
+  ctx.save();
+  ctx.fillStyle = "rgba(5, 8, 12, .82)";
+  ctx.strokeStyle = "rgba(210, 167, 90, .65)";
+  ctx.lineWidth = 1;
+  ctx.fillRect(18, 18, 285, 76);
+  ctx.strokeRect(18, 18, 285, 76);
+
+  ctx.fillStyle = "#f1d18a";
+  ctx.font = "bold 14px system-ui";
+  ctx.textAlign = "left";
+  ctx.fillText("LEVEL 1  •  ALIGN THE CROSS-FILTERS", 32, 41);
+  ctx.fillStyle = "#76efff";
+  ctx.fillText(`ALIGNMENT  ${progress}%`, 32, 62);
+  ctx.fillStyle = "#d2a357";
+  ctx.fillRect(32, 72, 230, 8);
+  ctx.fillStyle = "#76efff";
+  ctx.fillRect(32, 72, 230 * progress / 100, 8);
+
+  ctx.fillStyle = "#f1d18a";
+  ctx.textAlign = "right";
+  ctx.fillText(`SCORE ${score.toString().padStart(5, "0")}`, 942, 41);
+  ctx.fillStyle = "#bfb49f";
+  ctx.font = "12px system-ui";
+  ctx.fillText("Rotate both filters to a 90° cross.", 942, 61);
   ctx.restore();
 }
 
@@ -277,6 +327,22 @@ function overlaps(a, b) {
 }
 
 function update(dt) {
+  if (levelComplete) return;
+
+  const strength = getAlignmentStrength();
+  if (strength > 0) {
+    alignmentHold += dt;
+    score = Math.min(1000, Math.round(alignmentHold * 300 + strength * 100));
+  } else {
+    alignmentHold = Math.max(0, alignmentHold - dt * 1.5);
+  }
+  if (alignmentHold >= 1.2) {
+    levelComplete = true;
+    score = 1000;
+    completionOverlay.hidden = false;
+    continueButton.focus();
+  }
+
   const selectedFilter = polarizers.find(item => item.selected);
   if (selectedFilter) {
     const rotateDirection = (keys.has("e") ? 1 : 0) - (keys.has("q") ? 1 : 0);
@@ -394,6 +460,7 @@ function frame(now) {
   drawPlatforms();
   drawPolarizers(now);
   drawPlayer();
+  drawLevelHud();
   requestAnimationFrame(frame);
 }
 

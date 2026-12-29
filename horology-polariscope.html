@@ -64,6 +64,53 @@
       background: #08090c;
     }
 
+    .completion {
+      position: absolute;
+      inset: 10px;
+      display: grid;
+      place-items: center;
+      border-radius: 19px;
+      background: rgba(3, 5, 8, .82);
+      backdrop-filter: blur(5px);
+    }
+
+    .completion[hidden] { display: none; }
+
+    .completion-card {
+      width: min(88%, 440px);
+      padding: 32px 24px;
+      border: 1px solid #76efff;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #211b15, #08090d);
+      box-shadow: 0 0 38px rgba(118, 239, 255, .28);
+      color: #f4dfaf;
+    }
+
+    .completion-card h2 {
+      margin: 0 0 8px;
+      color: #76efff;
+      font-size: 1.9rem;
+      letter-spacing: .08em;
+    }
+
+    .completion-card p { margin: 8px 0 22px; }
+
+    .completion-card button {
+      padding: 11px 28px;
+      border: 1px solid #76efff;
+      border-radius: 999px;
+      background: #16343b;
+      color: #ecffff;
+      font: bold .95rem system-ui, sans-serif;
+      cursor: pointer;
+    }
+
+    .completion-card button:hover,
+    .completion-card button:focus-visible {
+      background: #225462;
+      box-shadow: 0 0 18px rgba(118, 239, 255, .45);
+    }
+
     .instructions {
       margin: 11px 0 0;
       color: #bfb49f;
@@ -89,8 +136,16 @@
     <h1>Horology Polariscope</h1>
     <div class="frame">
       <canvas id="game" width="960" height="540" aria-label="Horology Polariscope game"></canvas>
+      <div id="completion" class="completion" hidden>
+        <section class="completion-card" role="dialog" aria-modal="true" aria-labelledby="completion-title">
+          <h2 id="completion-title">Level 1 Complete</h2>
+          <p>Stress pattern resolved. The pocketwatch mechanism is aligned.</p>
+          <button id="continue-button" type="button">Continue</button>
+        </section>
+      </div>
     </div>
     <p class="instructions"><kbd>A</kbd>/<kbd>D</kbd> move &nbsp;•&nbsp; <kbd>W</kbd>/<kbd>Space</kbd> jump &nbsp;•&nbsp; <kbd>1</kbd>/<kbd>2</kbd> select filter &nbsp;•&nbsp; <kbd>Q</kbd>/<kbd>E</kbd> rotate &nbsp;•&nbsp; Drag filters with mouse</p>
+    <p class="instructions">Objective: cross the two filters at 90° to reveal and highlight the glowing stress lines.</p>
   </main>
   <script src="game.js"></script>
 </body>
