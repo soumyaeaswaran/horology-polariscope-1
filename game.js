@@ -59,6 +59,13 @@ levelThreePlatforms.forEach(platform => {
   platform.startX = platform.x;
   if (platform.conveyor) platform.direction = 1;
 });
+levelThreePlatforms.forEach((platform, index) => {
+  if (platform.conveyor) {
+    platform.rotating = index % 2 === 1;
+    platform.phase = index * .8;
+    platform.baseY = platform.y;
+  }
+});
 let platforms = levelOnePlatforms;
 
 const polarizers = [
@@ -86,6 +93,12 @@ let levelTimeRemaining = 75;
 let levelTwoPuzzle = 0;
 let audioContext = null;
 let crystalCount = 0;
+let advancedPuzzleComplete = false;
+const stressLineStages = [false, false, false, false];
+const advancedGearHazards = [
+  { x: 430, y: 455, radius: 34, startX: 320, endX: 620, speed: 54, phase: .4 },
+  { x: 720, y: 295, radius: 28, startX: 610, endX: 760, speed: -68, phase: 1.8 }
+];
 const crystals = [
   { x: 130, y: 285, collected: false },
   { x: 300, y: 350, collected: false },
@@ -206,8 +219,10 @@ function startLevel(level) {
   invulnerableUntil = 0;
   polariscopeActivations = 0;
   reversalWarningUntil = 0;
-  levelTimeRemaining = level === 2 ? 75 : level === 3 ? 60 : 0;
+  levelTimeRemaining = level === 2 ? 75 : level === 3 ? 45 : 0;
   levelTwoPuzzle = 0;
+  advancedPuzzleComplete = false;
+  stressLineStages.fill(false);
   crystalCount = 0;
   crystals.forEach(crystal => { crystal.collected = false; });
   checkpoints.forEach((point, index) => { point.active = index === 0; });
@@ -216,6 +231,7 @@ function startLevel(level) {
     if (platform.conveyor) {
       platform.x = platform.startX;
       platform.direction = 1;
+      if (platform.rotating) platform.y = platform.baseY;
     }
   });
   polarizers[0].angle = level === 1 ? .18 : level === 2 ? .35 : .62;
@@ -280,13 +296,16 @@ function activateNodeSequence() {
     return;
   }
   polariscopeNodes[activeIndex].status = "completed";
+  stressLineStages[activeIndex] = true;
+  advancedPuzzleComplete = stressLineStages.every(Boolean);
+  levelTwoPuzzle = Math.min(levelTwoPuzzle + 1, 3);
   if (activeIndex + 1 < polariscopeNodes.length) {
     polariscopeNodes[activeIndex + 1].status = "active";
   } else {
     levelComplete = true;
     score = 1000 + Math.round(levelTimeRemaining * 10);
     document.getElementById("completion-title").textContent = "Level 3 Complete";
-    document.querySelector(".completion-card p").textContent = "All four polariscope nodes activated in the correct sequence.";
+    document.querySelector(".completion-card p").textContent = "All four stress lines and polariscope nodes activated in the correct sequence.";
     continueButton.textContent = "Play Level 1";
     completionOverlay.hidden = false;
     continueButton.focus();
@@ -472,6 +491,19 @@ function drawPlatforms() {
     ctx.lineTo(platform.x + platform.width, platform.y + 1);
     ctx.stroke();
 
+    if (platform.rotating) {
+      ctx.save();
+      ctx.translate(platform.x + platform.width / 2, platform.y);
+      ctx.rotate(Math.sin(performance.now() * .0014 + platform.phase) * .12);
+      ctx.strokeStyle = "#76efff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-platform.width / 2 + 8, 7);
+      ctx.lineTo(platform.width / 2 - 8, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (platform.conveyor) {
       ctx.fillStyle = "#76efff";
       for (let x = platform.x + 12; x < platform.x + platform.width - 8; x += 28) {
@@ -489,6 +521,32 @@ function drawPlatforms() {
         ctx.stroke();
       }
     }
+  });
+}
+
+function drawAdvancedGearHazards(time) {
+  if (currentLevel !== 3) return;
+  advancedGearHazards.forEach(hazard => {
+    ctx.save();
+    ctx.translate(hazard.x, hazard.y);
+    ctx.rotate(time * .003 * Math.sign(hazard.speed));
+    ctx.strokeStyle = "#77f2ef";
+    ctx.fillStyle = "rgba(32, 103, 110, .82)";
+    ctx.shadowBlur = 16;
+    ctx.shadowColor = "#76efff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < 20; i++) {
+      const angle = i * Math.PI / 10;
+      const radius = i % 2 === 0 ? hazard.radius : hazard.radius * .82;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   });
 }
 
@@ -674,6 +732,24 @@ function drawStressLines(time) {
     ctx.stroke();
   }
   ctx.restore();
+
+  if (currentLevel === 3) {
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    ctx.strokeStyle = "#76efff";
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = "#76efff";
+    ctx.lineWidth = 2.5;
+    stressLineStages.forEach((completed, index) => {
+      if (!completed) return;
+      const y = 190 + index * 35;
+      ctx.beginPath();
+      ctx.moveTo(385, y);
+      ctx.lineTo(575, y);
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
 }
 
 function drawLevelTimer() {
@@ -825,6 +901,11 @@ function update(dt) {
   if (levelComplete) return;
 
   const time = performance.now() / 1000;
+  advancedGearHazards.forEach(hazard => {
+    if (currentLevel !== 3) return;
+    const range = hazard.endX - hazard.startX;
+    hazard.x = hazard.startX + (Math.sin(time * hazard.speed / 55 + hazard.phase) + 1) * range / 2;
+  });
   if (currentLevel === 2 || currentLevel === 3) {
     levelTimeRemaining = Math.max(0, levelTimeRemaining - dt);
     if (levelTimeRemaining <= 0) {
@@ -847,6 +928,9 @@ function update(dt) {
     if (platform.conveyor) {
       const previousX = platform.x;
       platform.x = platform.startX + Math.sin(time * platform.speed / 40 * platform.direction) * platform.range;
+      if (platform.rotating) {
+        platform.y = platform.baseY + Math.sin(time * 1.2 + platform.phase) * 18;
+      }
       const playerStanding = player.grounded &&
         player.y + player.height / 2 >= platform.y - 1 &&
         player.y + player.height / 2 <= platform.y + 5 &&
@@ -959,6 +1043,23 @@ function update(dt) {
   collectCrystals();
   updateCheckpoints();
   hitObstacle(performance.now());
+  if (currentLevel === 3) {
+    const playerBox = { x: player.x - player.width / 2, y: player.y - player.height / 2, width: player.width, height: player.height };
+    const gearHit = advancedGearHazards.some(hazard => {
+      const closestX = Math.max(playerBox.x, Math.min(hazard.x, playerBox.x + playerBox.width));
+      const closestY = Math.max(playerBox.y, Math.min(hazard.y, playerBox.y + playerBox.height));
+      return Math.hypot(hazard.x - closestX, hazard.y - closestY) < hazard.radius;
+    });
+    if (gearHit && performance.now() >= invulnerableUntil) {
+      lives--;
+      invulnerableUntil = performance.now() + 1400;
+      player.x = checkpoint.x;
+      player.y = checkpoint.y;
+      player.vx = 0;
+      player.vy = 0;
+      playTone(105, .25, "sawtooth", .055);
+    }
+  }
 }
 
 function drawPlayer() {
@@ -1009,6 +1110,7 @@ function frame(now) {
   drawPlatforms();
   drawCheckpoints(now);
   drawCrystals(now);
+  drawAdvancedGearHazards(now);
   drawMainspringObstacles(now);
   drawPolarizers(now);
   drawPolariscopeNodes(now);
