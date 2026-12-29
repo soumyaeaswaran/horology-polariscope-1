@@ -65,6 +65,12 @@ const polarizers = [
   { x: 340, y: 235, radius: 43, angle: .18, selected: true, target: 0 },
   { x: 620, y: 235, radius: 43, angle: 2.82, selected: false, target: Math.PI / 2 }
 ];
+const polariscopeNodes = [
+  { x: 260, y: 150, radius: 24, status: "active" },
+  { x: 480, y: 140, radius: 24, status: "locked" },
+  { x: 700, y: 150, radius: 24, status: "locked" },
+  { x: 480, y: 295, radius: 24, status: "locked" }
+];
 
 let draggingFilter = null;
 let pointer = { x: 0, y: 0 };
@@ -144,7 +150,7 @@ let lastTime = performance.now();
 
 window.addEventListener("keydown", event => {
   const key = event.key.toLower();
-  if (["arrowleft", "arrowright", "arrowup", "w", "a", "d", " ", "q", "e", "1", "2"].includes(key)) {
+  if (["arrowleft", "arrowright", "arrowup", "w", "a", "d", " ", "q", "e", "1", "2", "3", "4", "enter"].includes(key)) {
     event.preventDefault();
   }
   keys.add(key);
@@ -157,6 +163,7 @@ window.addEventListener("keydown", event => {
     selectFilter(Number(key) - 1);
     activatePolariscope();
   }
+  if (!event.repeat && key === "enter" && currentLevel === 3) activateNodeSequence();
   if (!event.repeat && (key === "q" || key === "e")) activatePolariscope();
 });
 
@@ -198,6 +205,9 @@ function startLevel(level) {
   polarizers[1].angle = level === 1 ? 2.82 : level === 2 ? 2.58 : 2.31;
   polarizers[0].selected = true;
   polarizers[1].selected = false;
+  polariscopeNodes.forEach((node, index) => {
+    node.status = index === 0 ? "active" : "locked";
+  });
   player.x = level === 1 ? world.width / 2 : level === 2 ? 85 : 75;
   player.y = level === 1 ? world.height / 2 + 70 : level === 2 ? 445 : 445;
   player.vx = 0;
@@ -245,8 +255,41 @@ function activatePolariscope() {
   playTone(110, .28, "sawtooth", .04);
 }
 
+function activateNodeSequence() {
+  const activeIndex = polariscopeNodes.findIndex(node => node.status === "active");
+  if (activeIndex === -1) return;
+  if (getAlignmentStrength() < .92) {
+    playTone(95, .16, "square", .035);
+    return;
+  }
+  polariscopeNodes[activeIndex].status = "completed";
+  if (activeIndex + 1 < polariscopeNodes.length) {
+    polariscopeNodes[activeIndex + 1].status = "active";
+  } else {
+    levelComplete = true;
+    score = 1000 + Math.round(levelTimeRemaining * 10);
+    document.getElementById("completion-title").textContent = "Level 3 Complete";
+    document.querySelector(".completion-card p").textContent = "All four polariscope nodes activated in the correct sequence.";
+    continueButton.textContent = "Play Level 1";
+    completionOverlay.hidden = false;
+    continueButton.focus();
+  }
+  playTone(760 + activeIndex * 110, .22, "triangle", .05);
+}
+
 canvas.addEventListener("pointerdown", event => {
   pointer = canvasPoint(event);
+  if (currentLevel === 3) {
+    const node = polariscopeNodes.find(item => Math.hypot(pointer.x - item.x, pointer.y - item.y) <= item.radius + 10);
+    if (node) {
+      if (node.status === "locked") {
+        playTone(95, .16, "square", .035);
+        return;
+      }
+      activateNodeSequence();
+      return;
+    }
+  }
   const filter = polarizers.find(item => Math.hypot(pointer.x - item.x, pointer.y - item.y) <= item.radius + 12);
   if (filter) {
     draggingFilter = filter;
@@ -586,6 +629,10 @@ function drawLevelHud() {
   ctx.fillStyle = "#bfb49f";
   ctx.font = "12px system-ui";
   ctx.fillText(currentLevel === 1 ? "Rotate both filters to a 90° cross." : "Use the moving conveyors to reach the filters.", 942, 61);
+  if (currentLevel === 3) {
+    const completed = polariscopeNodes.filter(node => node.status === "completed").length;
+    ctx.fillText(`NODES ${completed}/4`, 942, 82);
+  }
   ctx.restore();
 }
 
@@ -624,6 +671,45 @@ function drawPolarizers(time) {
     ctx.font = "bold 14px system-ui";
     ctx.textAlign = "center";
     ctx.fillText(`FILTER ${index + 1}`, filter.x, filter.y + filter.radius + 20);
+  });
+}
+
+function drawPolariscopeNodes(time) {
+  if (currentLevel !== 3) return;
+  polariscopeNodes.forEach((node, index) => {
+    const pulse = .65 + Math.sin(time * .006 + index) * .35;
+    ctx.save();
+    ctx.translate(node.x, node.y);
+    ctx.lineWidth = node.status === "active" ? 4 : 2;
+    ctx.shadowBlur = node.status === "locked" ? 4 : 18;
+    if (node.status === "completed") {
+      ctx.strokeStyle = "#76efff";
+      ctx.fillStyle = "rgba(35, 105, 105, .85)";
+      ctx.shadowColor = "#76efff";
+    } else if (node.status === "active") {
+      ctx.strokeStyle = `rgba(255, 209, 112, ${pulse})`;
+      ctx.fillStyle = "rgba(90, 65, 20, .9)";
+      ctx.shadowColor = "#ffd170";
+    } else {
+      ctx.strokeStyle = "rgba(110, 112, 119, .72)";
+      ctx.fillStyle = "rgba(20, 22, 28, .88)";
+      ctx.shadowColor = "#5f6470";
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, node.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = node.status === "locked" ? "#777983" : "#f7f5d8";
+    ctx.font = "bold 15px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(node.status === "completed" ? "✓" : node.status === "locked" ? "×" : String(index + 1), 0, 0);
+    ctx.restore();
+
+    ctx.fillStyle = node.status === "locked" ? "#777983" : node.status === "active" ? "#ffd170" : "#76efff";
+    ctx.font = "bold 11px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText(node.status.toUpperCase(), node.x, node.y + node.radius + 15);
   });
 }
 
@@ -676,17 +762,17 @@ function update(dt) {
   } else {
     alignmentHold = Math.max(0, alignmentHold - dt * 1.5);
   }
-  if (alignmentHold >= 1.2 && (currentLevel === 2 || currentLevel === 3)) {
+  if (alignmentHold >= 1.2 && currentLevel === 2) {
     levelTwoPuzzle++;
     alignmentHold = 0;
     playTone(680 + levelTwoPuzzle * 90, .25, "triangle", .045);
-    const requiredPuzzles = currentLevel === 3 ? 4 : 3;
+    const requiredPuzzles = 3;
     if (levelTwoPuzzle >= requiredPuzzles) {
       levelComplete = true;
       score = 1000 + Math.round(levelTimeRemaining * 10);
       document.getElementById("completion-title").textContent = `Level ${currentLevel} Complete`;
       document.querySelector(".completion-card p").textContent = "All stress patterns resolved. The advanced pocketwatch mechanism is aligned.";
-      continueButton.textContent = currentLevel === 2 ? "Continue to Level 3" : "Play Level 1";
+      continueButton.textContent = "Continue to Level 3";
       completionOverlay.hidden = false;
       continueButton.focus();
       playTone(880, .5, "sine", .055);
@@ -820,6 +906,7 @@ function frame(now) {
   drawPlatforms();
   drawMainspringObstacles(now);
   drawPolarizers(now);
+  drawPolariscopeNodes(now);
   drawPlayer();
   drawLevelHud();
   drawLevelTimer();
