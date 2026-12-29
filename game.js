@@ -8,11 +8,26 @@ const keys = new Set();
 const player = {
   x: world.width / 2,
   y: world.height / 2 + 70,
-  radius: 15,
-  speed: 220,
+  width: 26,
+  height: 34,
+  vx: 0,
+  vy: 0,
+  acceleration: 1700,
+  friction: 1900,
+  maxSpeed: 220,
+  jumpSpeed: 520,
+  gravity: 1450,
+  grounded: false,
   facing: 1,
   walkPhase: 0
 };
+
+const platforms = [
+  { x: 0, y: 492, width: world.width, height: 48 },
+  { x: 285, y: 382, width: 390, height: 18 },
+  { x: 92, y: 322, width: 150, height: 16 },
+  { x: 718, y: 322, width: 150, height: 16 }
+];
 
 const gears = [
   { x: 175, y: 150, r: 92, teeth: 16, speed: .18, color: "#b98734" },
@@ -32,10 +47,15 @@ const particles = Array.from({ length: 42 }, (_, i) => ({
 let lastTime = performance.now();
 
 window.addEventListener("keydown", event => {
-  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"].includes(event.key)) {
+  const key = event.key.toLower();
+  if (["arrowleft", "arrowright", "arrowup", "w", "a", "d", " "].includes(key)) {
     event.preventDefault();
   }
-  keys.add(event.key.toLower());
+  keys.add(key);
+  if (!event.repeat && ["arrowup", "w", " "].includes(key) && player.grounded) {
+    player.vy = -player.jumpSpeed;
+    player.grounded = false;
+  }
 });
 
 window.addEventListener("keyup", event => keys.delete(event.key.toLower()));
@@ -125,23 +145,88 @@ function drawBackground(time) {
   });
 }
 
-function update(dt) {
-  let dx = 0;
-  let dy = 0;
-  if (keys.has("arrowleft") || keys.has("a")) dx--;
-  if (keys.has("arrowright") || keys.has("d")) dx++;
-  if (keys.has("arrowup") || keys.has("w")) dy--;
-  if (keys.has("arrowdown") || keys.has("s")) dy++;
+function drawPlatforms() {
+  platforms.forEach(platform => {
+    ctx.fillStyle = "#241b14";
+    ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
+    ctx.strokeStyle = "#d2a357";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(platform.x, platform.y + 1);
+    ctx.lineTo(platform.x + platform.width, platform.y + 1);
+    ctx.stroke();
+  });
+}
 
-  if (dx || dy) {
-    const length = Math.hypot(dx, dy);
-    dx /= length;
-    dy /= length;
-    player.x = Math.max(player.radius + 20, Math.min(world.width - player.radius - 20, player.x + dx * player.speed * dt));
-    player.y = Math.max(player.radius + 20, Math.min(world.height - player.radius - 20, player.y + dy * player.speed * dt));
-    player.facing = dx !== 0 ? Math.sign(dx) : player.facing;
-    player.walkPhase += dt * 12;
+function overlaps(a, b) {
+  return a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y;
+}
+
+function update(dt) {
+  const moveLeft = keys.has("arrowleft") || keys.has("a");
+  const moveRight = keys.has("arrowright") || keys.has("d");
+  const direction = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+
+  if (direction !== 0) {
+    player.vx += direction * player.acceleration * dt;
+    player.vx = Math.max(-player.maxSpeed, Math.min(player.maxSpeed, player.vx));
+    player.facing = direction;
+  } else {
+    const friction = player.friction * dt;
+    if (Math.abs(player.vx) <= friction) player.vx = 0;
+    else player.vx -= Math.sign(player.vx) * friction;
   }
+
+  player.vy = Math.min(player.vy + player.gravity * dt, 900);
+  player.grounded = false;
+
+  player.x += player.vx * dt;
+  const horizontalBox = {
+    x: player.x - player.width / 2,
+    y: player.y - player.height / 2,
+    width: player.width,
+    height: player.height
+  };
+  for (const platform of platforms) {
+    if (overlaps(horizontalBox, platform)) {
+      if (player.vx > 0) player.x = platform.x - player.width / 2;
+      else if (player.vx < 0) player.x = platform.x + platform.width + player.width / 2;
+      player.vx = 0;
+    }
+  }
+  if (player.x < player.width / 2) {
+    player.x = player.width / 2;
+    player.vx = 0;
+  } else if (player.x > world.width - player.width / 2) {
+    player.x = world.width - player.width / 2;
+    player.vx = 0;
+  }
+
+  const previousY = player.y;
+  player.y += player.vy * dt;
+  const verticalBox = {
+    x: player.x - player.width / 2,
+    y: player.y - player.height / 2,
+    width: player.width,
+    height: player.height
+  };
+  for (const platform of platforms) {
+    if (overlaps(verticalBox, platform)) {
+      if (player.vy > 0 && previousY + player.height / 2 <= platform.y) {
+        player.y = platform.y - player.height / 2;
+        player.vy = 0;
+        player.grounded = true;
+      } else if (player.vy < 0 && previousY - player.height / 2 >= platform.y + platform.height) {
+        player.y = platform.y + platform.height + player.height / 2;
+        player.vy = 0;
+      }
+    }
+  }
+
+  if (Math.abs(player.vx) > 5) player.walkPhase += dt * Math.abs(player.vx) * .055;
 }
 
 function drawPlayer() {
@@ -189,6 +274,7 @@ function frame(now) {
   lastTime = now;
   update(dt);
   drawBackground(now);
+  drawPlatforms();
   drawPlayer();
   requestAnimationFrame(frame);
 }
