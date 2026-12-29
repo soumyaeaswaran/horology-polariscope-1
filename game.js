@@ -85,6 +85,20 @@ let reversalWarningUntil = 0;
 let levelTimeRemaining = 75;
 let levelTwoPuzzle = 0;
 let audioContext = null;
+let crystalCount = 0;
+const crystals = [
+  { x: 130, y: 285, collected: false },
+  { x: 300, y: 350, collected: false },
+  { x: 560, y: 315, collected: false },
+  { x: 760, y: 285, collected: false },
+  { x: 600, y: 120, collected: false },
+  { x: 205, y: 235, collected: false }
+];
+const checkpoints = [
+  { x: 85, y: 445, active: true },
+  { x: 480, y: 335, active: false },
+  { x: 760, y: 445, active: false }
+];
 const mainspringObstacles = [
   { x: 180, y: 475, radius: 18, startX: 180, endX: 390, speed: 72, phase: 0 },
   { x: 610, y: 475, radius: 18, startX: 610, endX: 760, speed: -58, phase: 1.4 },
@@ -194,6 +208,9 @@ function startLevel(level) {
   reversalWarningUntil = 0;
   levelTimeRemaining = level === 2 ? 75 : level === 3 ? 60 : 0;
   levelTwoPuzzle = 0;
+  crystalCount = 0;
+  crystals.forEach(crystal => { crystal.collected = false; });
+  checkpoints.forEach((point, index) => { point.active = index === 0; });
   platforms = level === 1 ? levelOnePlatforms : level === 2 ? levelTwoPlatforms : levelThreePlatforms;
   platforms.forEach(platform => {
     if (platform.conveyor) {
@@ -526,11 +543,93 @@ function hitObstacle(time) {
   player.y = checkpoint.y;
   player.vx = 0;
   player.vy = 0;
+  const activeCheckpoint = checkpoints.find(point => point.active);
+  if (activeCheckpoint) {
+    checkpoint = { x: activeCheckpoint.x, y: activeCheckpoint.y };
+  }
   if (lives <= 0) {
     lives = 3;
     player.x = checkpoint.x;
     player.y = checkpoint.y;
   }
+}
+
+function collectCrystals() {
+  if (currentLevel === 1) return;
+  crystals.forEach(crystal => {
+    if (crystal.collected) return;
+    const distance = Math.hypot(player.x - crystal.x, player.y - crystal.y);
+    if (distance < 25) {
+      crystal.collected = true;
+      crystalCount++;
+      score += 50;
+      playTone(920 + crystalCount * 35, .16, "sine", .04);
+    }
+  });
+}
+
+function updateCheckpoints() {
+  if (currentLevel === 1) return;
+  checkpoints.forEach(point => {
+    const distance = Math.hypot(player.x - point.x, player.y - point.y);
+    if (!point.active && distance < 55) {
+      checkpoints.forEach(item => { item.active = false; });
+      point.active = true;
+      checkpoint = { x: point.x, y: point.y };
+      playTone(640, .25, "triangle", .045);
+    }
+  });
+}
+
+function drawCrystals(time) {
+  if (currentLevel === 1) return;
+  crystals.forEach(crystal => {
+    if (crystal.collected) return;
+    const bob = Math.sin(time * .004 + crystal.x) * 4;
+    ctx.save();
+    ctx.translate(crystal.x, crystal.y + bob);
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = "#74faff";
+    ctx.fillStyle = "#74faff";
+    ctx.strokeStyle = "#eaffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(9, 0);
+    ctx.lineTo(0, 13);
+    ctx.lineTo(-9, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+function drawCheckpoints(time) {
+  if (currentLevel === 1) return;
+  checkpoints.forEach((point, index) => {
+    ctx.save();
+    ctx.translate(point.x, point.y);
+    ctx.strokeStyle = point.active ? "#76efff" : "#846f4b";
+    ctx.fillStyle = point.active ? "rgba(118, 239, 255, .18)" : "rgba(60, 48, 33, .5)";
+    ctx.lineWidth = point.active ? 3 : 2;
+    ctx.shadowBlur = point.active ? 16 : 4;
+    ctx.shadowColor = "#76efff";
+    ctx.beginPath();
+    ctx.moveTo(0, -26);
+    ctx.lineTo(15, -14);
+    ctx.lineTo(15, 18);
+    ctx.lineTo(-15, 18);
+    ctx.lineTo(-15, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = point.active ? "#76efff" : "#9b8662";
+    ctx.font = "bold 10px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText(point.active ? "CHECKPOINT" : `CP ${index + 1}`, 0, 34);
+    ctx.restore();
+  });
 }
 
 function normalizedAngle(angle) {
@@ -626,6 +725,8 @@ function drawLevelHud() {
   ctx.fillText(`SCORE ${score.toString().padStart(5, "0")}`, 942, 41);
   ctx.fillStyle = "#ff8799";
   ctx.fillText(`LIVES ${"♥".repeat(lives)}`, 942, 82);
+  ctx.fillStyle = "#74faff";
+  ctx.fillText(`CRYSTALS ${crystalCount}/${crystals.length}`, 942, 103);
   ctx.fillStyle = "#bfb49f";
   ctx.font = "12px system-ui";
   ctx.fillText(currentLevel === 1 ? "Rotate both filters to a 90° cross." : "Use the moving conveyors to reach the filters.", 942, 61);
@@ -855,6 +956,8 @@ function update(dt) {
   }
 
   if (Math.abs(player.vx) > 5) player.walkPhase += dt * Math.abs(player.vx) * .055;
+  collectCrystals();
+  updateCheckpoints();
   hitObstacle(performance.now());
 }
 
@@ -904,6 +1007,8 @@ function frame(now) {
   update(dt);
   drawBackground(now);
   drawPlatforms();
+  drawCheckpoints(now);
+  drawCrystals(now);
   drawMainspringObstacles(now);
   drawPolarizers(now);
   drawPolariscopeNodes(now);
