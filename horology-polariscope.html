@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Horology Polariscope</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --gold: #e8b85a;
+      --ink: #05070a;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 35%, #26211c 0, #0c0d10 38%, #030407 75%);
+      font-family: Georgia, "Times New Roman", serif;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      padding: 18px;
+    }
+
+    main {
+      width: min(96vw, 1120px);
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      color: var(--gold);
+      font-size: clamp(1.25rem, 3vw, 2.1rem);
+      letter-spacing: .22em;
+      text-transform: uppercase;
+      text-shadow: 0 0 18px rgba(232, 184, 90, .35);
+    }
+
+    .frame {
+      position: relative;
+      padding: 10px;
+      border: 2px solid #8b642d;
+      border-radius: 28px;
+      background: linear-gradient(145deg, #33291d, #09090b 46%, #261d16);
+      box-shadow:
+        0 28px 70px #000,
+        inset 0 0 0 3px #120e0b,
+        0 0 34px rgba(232, 184, 90, .12);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border: 1px solid #a47b3e;
+      border-radius: 19px;
+      background: #08090c;
+    }
+
+    .instructions {
+      margin: 11px 0 0;
+      color: #bfb49f;
+      font-family: system-ui, sans-serif;
+      font-size: .82rem;
+      letter-spacing: .08em;
+    }
+
+    kbd {
+      color: #f1ce81;
+      font: inherit;
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 8px; }
+      .frame { padding: 6px; border-radius: 18px; }
+      canvas { border-radius: 13px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Horology Polariscope</h1>
+    <div class="frame">
+      <canvas id="game" width="960" height="540" aria-label="Horology Polariscope game"></canvas>
+    </div>
+    <p class="instructions"><kbd>WASD</kbd> / <kbd>Arrow keys</kbd> to move &nbsp;•&nbsp; Explore the pocketwatch</p>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
