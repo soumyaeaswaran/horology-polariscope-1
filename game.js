@@ -88,6 +88,14 @@ levelFourPlatforms.forEach(platform => {
     platform.baseY = platform.y;
   }
 });
+levelFourPlatforms.forEach((platform, index) => {
+  if (index > 2 && index % 2 === 0) {
+    platform.disappearing = true;
+    platform.phase = index * .53;
+    platform.cycle = 4.8 + index * .12;
+    platform.visibleTime = 3.2;
+  }
+});
 let platforms = levelOnePlatforms;
 
 const polarizers = [
@@ -135,10 +143,13 @@ const checkpoints = [
   { x: 760, y: 445, active: false }
 ];
 const mainspringObstacles = [
-  { x: 180, y: 475, radius: 18, startX: 180, endX: 390, speed: 72, phase: 0 },
-  { x: 610, y: 475, radius: 18, startX: 610, endX: 760, speed: -58, phase: 1.4 },
-  { x: 390, y: 365, radius: 16, startX: 310, endX: 650, speed: 66, phase: 2.2 }
+  { x: 180, y: 475, radius: 18, startX: 180, endX: 390, speed: 72, phase: 0, yAmplitude: 0 },
+  { x: 610, y: 475, radius: 18, startX: 610, endX: 760, speed: -58, phase: 1.4, yAmplitude: 0 },
+  { x: 390, y: 365, radius: 16, startX: 310, endX: 650, speed: 66, phase: 2.2, yAmplitude: 0 },
+  { x: 455, y: 275, radius: 15, startX: 255, endX: 690, speed: 98, phase: .7, yAmplitude: 22 },
+  { x: 530, y: 190, radius: 14, startX: 390, endX: 720, speed: -112, phase: 2.6, yAmplitude: 16 }
 ];
+let disappearingPlatformWarning = 0;
 const completionOverlay = document.getElementById("completion");
 const continueButton = document.getElementById("continue-button");
 
@@ -543,14 +554,34 @@ function drawReversalWarning(time) {
 
 function drawPlatforms() {
   platforms.forEach(platform => {
-    ctx.fillStyle = "#241b14";
+    if (platform.disappearing) {
+      const cycle = (performance.now() * .001 + platform.phase) % platform.cycle;
+      platform.visible = cycle < platform.visibleTime;
+      if (!platform.visible) return;
+      const warning = cycle > platform.visibleTime - .7;
+      ctx.fillStyle = warning ? "rgba(255, 118, 132, .78)" : "#241b14";
+      ctx.strokeStyle = warning ? "#ff8797" : "#d2a357";
+    } else {
+      ctx.fillStyle = "#241b14";
+      ctx.strokeStyle = "#d2a357";
+    }
     ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
-    ctx.strokeStyle = "#d2a357";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(platform.x, platform.y + 1);
     ctx.lineTo(platform.x + platform.width, platform.y + 1);
     ctx.stroke();
+
+    if (platform.disappearing) {
+      const cycle = (performance.now() * .001 + platform.phase) % platform.cycle;
+      const remaining = platform.visibleTime - cycle;
+      if (remaining > 0 && remaining < .7) {
+        ctx.fillStyle = "#ff8797";
+        ctx.font = "bold 10px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText("!", platform.x + platform.width / 2, platform.y - 8);
+      }
+    }
 
     if (currentLevel === 4) {
       ctx.fillStyle = "#ff9a50";
@@ -595,11 +626,11 @@ function drawPlatforms() {
 }
 
 function drawAdvancedGearHazards(time) {
-  if (currentLevel !== 3) return;
+  if (currentLevel !== 3 && currentLevel !== 4) return;
   advancedGearHazards.forEach(hazard => {
     ctx.save();
     ctx.translate(hazard.x, hazard.y);
-    ctx.rotate(time * .003 * Math.sign(hazard.speed));
+    ctx.rotate(time * (.003 + (currentLevel === 4 ? .0018 : 0)) * Math.sign(hazard.speed));
     ctx.strokeStyle = "#77f2ef";
     ctx.fillStyle = "rgba(32, 103, 110, .82)";
     ctx.shadowBlur = 16;
@@ -625,7 +656,7 @@ function drawMainspringObstacles(time) {
   mainspringObstacles.forEach(obstacle => {
     ctx.save();
     ctx.translate(obstacle.x, obstacle.y);
-    ctx.rotate(time * .002);
+    ctx.rotate(time * (.002 + obstacle.radius * .00002));
     ctx.strokeStyle = "#ff6b82";
     ctx.lineWidth = 4;
     ctx.shadowBlur = 14;
@@ -972,7 +1003,7 @@ function update(dt) {
 
   const time = performance.now() / 1000;
   advancedGearHazards.forEach(hazard => {
-    if (currentLevel !== 3) return;
+    if (currentLevel !== 3 && currentLevel !== 4) return;
     const range = hazard.endX - hazard.startX;
     hazard.x = hazard.startX + (Math.sin(time * hazard.speed / 55 + hazard.phase) + 1) * range / 2;
   });
@@ -993,8 +1024,16 @@ function update(dt) {
     if (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4) return;
     const range = obstacle.endX - obstacle.startX;
     obstacle.x = obstacle.startX + (Math.sin(time * obstacle.speed / 70 + obstacle.phase) + 1) * range / 2;
+    obstacle.y += Math.sin(time * (obstacle.speed > 0 ? 2.2 : -1.8) + obstacle.phase) * obstacle.yAmplitude * dt;
+    if (obstacle.yAmplitude > 0) {
+      obstacle.y = Math.max(175, Math.min(420, obstacle.y));
+    }
   });
   platforms.forEach(platform => {
+    if (platform.disappearing) {
+      const cycle = (time + platform.phase) % platform.cycle;
+      platform.visible = cycle < platform.visibleTime;
+    }
     if (platform.conveyor) {
       const previousX = platform.x;
       platform.x = platform.startX + Math.sin(time * platform.speed / 40 * platform.direction) * platform.range;
@@ -1002,6 +1041,7 @@ function update(dt) {
         platform.y = platform.baseY + Math.sin(time * 1.2 + platform.phase) * 18;
       }
       const playerStanding = player.grounded &&
+        platform.visible !== false &&
         player.y + player.height / 2 >= platform.y - 1 &&
         player.y + player.height / 2 <= platform.y + 5 &&
         player.x + player.width / 2 > platform.x &&
@@ -1074,6 +1114,7 @@ function update(dt) {
     height: player.height
   };
   for (const platform of platforms) {
+    if (platform.visible === false) continue;
     if (overlaps(horizontalBox, platform)) {
       if (player.vx > 0) player.x = platform.x - player.width / 2;
       else if (player.vx < 0) player.x = platform.x + platform.width + player.width / 2;
@@ -1097,6 +1138,7 @@ function update(dt) {
     height: player.height
   };
   for (const platform of platforms) {
+    if (platform.visible === false) continue;
     if (overlaps(verticalBox, platform)) {
       if (player.vy > 0 && previousY + player.height / 2 <= platform.y) {
         player.y = platform.y - player.height / 2;
@@ -1113,7 +1155,7 @@ function update(dt) {
   collectCrystals();
   updateCheckpoints();
   hitObstacle(performance.now());
-  if (currentLevel === 3) {
+  if (currentLevel === 3 || currentLevel === 4) {
     const playerBox = { x: player.x - player.width / 2, y: player.y - player.height / 2, width: player.width, height: player.height };
     const gearHit = advancedGearHazards.some(hazard => {
       const closestX = Math.max(playerBox.x, Math.min(hazard.x, playerBox.x + playerBox.width));
