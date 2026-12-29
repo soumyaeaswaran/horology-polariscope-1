@@ -60,6 +60,9 @@ let checkpoint = { x: world.width / 2, y: world.height / 2 + 70 };
 let invulnerableUntil = 0;
 let polariscopeActivations = 0;
 let reversalWarningUntil = 0;
+let levelTimeRemaining = 75;
+let levelTwoPuzzle = 0;
+let audioContext = null;
 const mainspringObstacles = [
   { x: 180, y: 475, radius: 18, startX: 180, endX: 390, speed: 72, phase: 0 },
   { x: 610, y: 475, radius: 18, startX: 610, endX: 760, speed: -58, phase: 1.4 },
@@ -67,6 +70,25 @@ const mainspringObstacles = [
 ];
 const completionOverlay = document.getElementById("completion");
 const continueButton = document.getElementById("continue-button");
+
+function playTone(frequency, duration = .12, type = "sine", volume = .035) {
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === "suspended") audioContext.resume();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+    gain.gain.setValueAtTime(volume, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001, audioContext.currentTime + duration);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + duration);
+  } catch (_) {
+    // Audio is optional; gameplay remains available if Web Audio is blocked.
+  }
+}
 
 const levelOneGears = [
   { x: 175, y: 150, r: 92, teeth: 16, speed: .18, color: "#b98734" },
@@ -103,6 +125,7 @@ window.addEventListener("keydown", event => {
   if (!event.repeat && ["arrowup", "w", " "].includes(key) && player.grounded) {
     player.vy = -player.jumpSpeed;
     player.grounded = false;
+    playTone(240, .08, "triangle", .025);
   }
   if (!event.repeat && (key === "1" || key === "2")) {
     selectFilter(Number(key) - 1);
@@ -116,7 +139,9 @@ window.addEventListener("blur", () => keys.clear());
 
 continueButton.addEventListener("click", () => {
   completionOverlay.hidden = true;
-  if (currentLevel === 1) {
+  if (document.getElementById("completion-title").textContent === "Time Expired") {
+    startLevel(2);
+  } else if (currentLevel === 1) {
     startLevel(2);
   } else {
     startLevel(1);
@@ -132,6 +157,8 @@ function startLevel(level) {
   invulnerableUntil = 0;
   polariscopeActivations = 0;
   reversalWarningUntil = 0;
+  levelTimeRemaining = level === 2 ? 75 : 0;
+  levelTwoPuzzle = 0;
   platforms = level === 1 ? levelOnePlatforms : levelTwoPlatforms;
   platforms.forEach(platform => {
     if (platform.conveyor) {
@@ -159,9 +186,9 @@ function startLevel(level) {
     ? "Stress pattern resolved. The pocketwatch mechanism is aligned."
     : "The advanced mechanism is aligned.";
   continueButton.textContent = level === 1 ? "Continue to Level 2" : "Play Level 1";
-  document.querySelectorAll(".instructions")[1].textContent = level === 1
+  document.getElementById("objective").textContent = level === 1
     ? "Objective: cross the two filters at 90° to reveal and highlight the glowing stress lines."
-    : "Level 2: use moving conveyors to cross the filters at 90°.";
+    : "Level 2: solve three 90° stress puzzles before time expires, avoiding coils and conveyor reversals.";
   gears.splice(0, gears.length, ...(level === 1 ? levelOneGears : levelTwoGears));
 }
 
@@ -178,12 +205,14 @@ function selectFilter(index) {
 }
 
 function activatePolariscope() {
+  playTone(520, .07, "square", .018);
   polariscopeActivations++;
   if (polariscopeActivations % 3 !== 0) return;
   platforms.forEach(platform => {
     if (platform.conveyor) platform.direction *= -1;
   });
   reversalWarningUntil = performance.now() + 2200;
+  playTone(110, .28, "sawtooth", .04);
 }
 
 canvas.addEventListener("pointerdown", event => {
@@ -402,6 +431,7 @@ function hitObstacle(time) {
 
   lives--;
   invulnerableUntil = time + 1400;
+  playTone(115, .22, "sawtooth", .055);
   player.x = checkpoint.x;
   player.y = checkpoint.y;
   player.vx = 0;
@@ -424,7 +454,17 @@ function filterAlignment() {
 }
 
 function getAlignmentStrength() {
-  return Math.max(0, 1 - filterAlignment() / .16);
+  if (currentLevel === 1) return Math.max(0, 1 - filterAlignment() / .16);
+  const targets = [
+    [0, Math.PI / 2],
+    [Math.PI / 6, 2 * Math.PI / 3],
+    [Math.PI / 3, 5 * Math.PI / 6]
+  ];
+  const target = targets[levelTwoPuzzle];
+  const first = Math.abs(normalizedAngle(polarizers[0].angle) - normalizedAngle(target[0]));
+  const second = Math.abs(normalizedAngle(polarizers[1].angle) - normalizedAngle(target[1]));
+  const distance = Math.min(first, Math.PI * 2 - first) + Math.min(second, Math.PI * 2 - second);
+  return Math.max(0, 1 - distance / .22);
 }
 
 function drawStressLines(time) {
@@ -443,6 +483,24 @@ function drawStressLines(time) {
     ctx.bezierCurveTo(445, 175 + i * 11, 515, 295 - i * 9, 570, 235 + i * 8);
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+function drawLevelTimer() {
+  if (currentLevel !== 2) return;
+  const minutes = Math.floor(levelTimeRemaining / 60);
+  const seconds = Math.ceil(levelTimeRemaining % 60);
+  const text = `${minutes}:${seconds.toString().padStart(2, "0")}`;
+  ctx.save();
+  ctx.fillStyle = levelTimeRemaining < 15 ? "rgba(110, 20, 35, .88)" : "rgba(5, 8, 12, .82)";
+  ctx.strokeStyle = levelTimeRemaining < 15 ? "#ff6b82" : "#d2a357";
+  ctx.lineWidth = 2;
+  ctx.fillRect(365, 18, 230, 54);
+  ctx.strokeRect(365, 18, 230, 54);
+  ctx.fillStyle = levelTimeRemaining < 15 ? "#ffb0bd" : "#f1d18a";
+  ctx.font = "bold 18px system-ui";
+  ctx.textAlign = "center";
+  ctx.fillText(`TIME  ${text}`, 480, 52);
   ctx.restore();
 }
 
@@ -466,6 +524,11 @@ function drawLevelHud() {
   ctx.fillRect(32, 72, 230, 8);
   ctx.fillStyle = "#76efff";
   ctx.fillRect(32, 72, 230 * progress / 100, 8);
+
+  if (currentLevel === 2) {
+    ctx.fillStyle = "#76efff";
+    ctx.fillText(`STRESS PUZZLE ${levelTwoPuzzle + 1}/3`, 32, 89);
+  }
 
   ctx.fillStyle = "#f1d18a";
   ctx.textAlign = "right";
@@ -527,6 +590,19 @@ function update(dt) {
   if (levelComplete) return;
 
   const time = performance.now() / 1000;
+  if (currentLevel === 2) {
+    levelTimeRemaining = Math.max(0, levelTimeRemaining - dt);
+    if (levelTimeRemaining <= 0) {
+      levelComplete = true;
+      document.getElementById("completion-title").textContent = "Time Expired";
+      document.querySelector(".completion-card p").textContent = "The mainspring slipped. Regroup and try Level 2 again.";
+      continueButton.textContent = "Retry Level 2";
+      completionOverlay.hidden = false;
+      continueButton.focus();
+      playTone(85, .45, "sawtooth", .05);
+      return;
+    }
+  }
   mainspringObstacles.forEach(obstacle => {
     if (currentLevel !== 2) return;
     const range = obstacle.endX - obstacle.startX;
@@ -552,12 +628,29 @@ function update(dt) {
   } else {
     alignmentHold = Math.max(0, alignmentHold - dt * 1.5);
   }
-  if (alignmentHold >= 1.2) {
+  if (alignmentHold >= 1.2 && currentLevel === 2) {
+    levelTwoPuzzle++;
+    alignmentHold = 0;
+    playTone(680 + levelTwoPuzzle * 90, .25, "triangle", .045);
+    if (levelTwoPuzzle >= 3) {
+      levelComplete = true;
+      score = 1000 + Math.round(levelTimeRemaining * 10);
+      document.getElementById("completion-title").textContent = "Level 2 Complete";
+      document.querySelector(".completion-card p").textContent = "All stress patterns resolved. The advanced pocketwatch mechanism is aligned.";
+      continueButton.textContent = "Play Level 1";
+      completionOverlay.hidden = false;
+      continueButton.focus();
+      playTone(880, .5, "sine", .055);
+    }
+  } else if (alignmentHold >= 1.2) {
     levelComplete = true;
     score = 1000;
     document.getElementById("completion-title").textContent = `Level ${currentLevel} Complete`;
+    document.querySelector(".completion-card p").textContent = "Stress pattern resolved. The pocketwatch mechanism is aligned.";
+    continueButton.textContent = "Continue to Level 2";
     completionOverlay.hidden = false;
     continueButton.focus();
+    playTone(880, .5, "sine", .055);
   }
 
   const selectedFilter = polarizers.find(item => item.selected);
@@ -680,6 +773,7 @@ function frame(now) {
   drawPolarizers(now);
   drawPlayer();
   drawLevelHud();
+  drawLevelTimer();
   drawReversalWarning(now);
   requestAnimationFrame(frame);
 }
