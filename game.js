@@ -52,6 +52,14 @@ let pointer = { x: 0, y: 0 };
 let alignmentHold = 0;
 let levelComplete = false;
 let score = 0;
+let lives = 3;
+let checkpoint = { x: world.width / 2, y: world.height / 2 + 70 };
+let invulnerableUntil = 0;
+const mainspringObstacles = [
+  { x: 180, y: 475, radius: 18, startX: 180, endX: 390, speed: 72, phase: 0 },
+  { x: 610, y: 475, radius: 18, startX: 610, endX: 760, speed: -58, phase: 1.4 },
+  { x: 390, y: 365, radius: 16, startX: 310, endX: 650, speed: 66, phase: 2.2 }
+];
 const completionOverlay = document.getElementById("completion");
 const continueButton = document.getElementById("continue-button");
 
@@ -111,6 +119,8 @@ function startLevel(level) {
   levelComplete = false;
   alignmentHold = 0;
   score = 0;
+  lives = 3;
+  invulnerableUntil = 0;
   platforms = level === 1 ? levelOnePlatforms : levelTwoPlatforms;
   platforms.forEach(platform => {
     if (platform.conveyor) platform.x = platform.startX;
@@ -124,6 +134,12 @@ function startLevel(level) {
   player.vx = 0;
   player.vy = 0;
   player.grounded = false;
+  checkpoint = level === 1
+    ? { x: world.width / 2, y: world.height / 2 + 70 }
+    : { x: 85, y: 445 };
+  mainspringObstacles.forEach(obstacle => {
+    obstacle.x = obstacle.startX;
+  });
   document.getElementById("completion-title").textContent = level === 1 ? "Level 1 Complete" : "Level 2 Complete";
   document.querySelector(".completion-card p").textContent = level === 1
     ? "Stress pattern resolved. The pocketwatch mechanism is aligned."
@@ -291,6 +307,63 @@ function drawPlatforms() {
   });
 }
 
+function drawMainspringObstacles(time) {
+  if (currentLevel !== 2) return;
+  mainspringObstacles.forEach(obstacle => {
+    ctx.save();
+    ctx.translate(obstacle.x, obstacle.y);
+    ctx.rotate(time * .002);
+    ctx.strokeStyle = "#ff6b82";
+    ctx.lineWidth = 4;
+    ctx.shadowBlur = 14;
+    ctx.shadowColor = "#ff375f";
+    ctx.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const angle = i * Math.PI / 4.5;
+      const radius = obstacle.radius * (.45 + i / 18);
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = "#ffb0bd";
+    ctx.beginPath();
+    ctx.arc(obstacle.x, obstacle.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function hitObstacle(time) {
+  if (currentLevel !== 2 || time < invulnerableUntil) return;
+  const playerBox = {
+    x: player.x - player.width / 2,
+    y: player.y - player.height / 2,
+    width: player.width,
+    height: player.height
+  };
+  const hit = mainspringObstacles.some(obstacle => {
+    const closestX = Math.max(playerBox.x, Math.min(obstacle.x, playerBox.x + playerBox.width));
+    const closestY = Math.max(playerBox.y, Math.min(obstacle.y, playerBox.y + playerBox.height));
+    return Math.hypot(obstacle.x - closestX, obstacle.y - closestY) < obstacle.radius;
+  });
+  if (!hit) return;
+
+  lives--;
+  invulnerableUntil = time + 1400;
+  player.x = checkpoint.x;
+  player.y = checkpoint.y;
+  player.vx = 0;
+  player.vy = 0;
+  if (lives <= 0) {
+    lives = 3;
+    player.x = checkpoint.x;
+    player.y = checkpoint.y;
+  }
+}
+
 function normalizedAngle(angle) {
   return ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
 }
@@ -348,6 +421,8 @@ function drawLevelHud() {
   ctx.fillStyle = "#f1d18a";
   ctx.textAlign = "right";
   ctx.fillText(`SCORE ${score.toString().padStart(5, "0")}`, 942, 41);
+  ctx.fillStyle = "#ff8799";
+  ctx.fillText(`LIVES ${"♥".repeat(lives)}`, 942, 82);
   ctx.fillStyle = "#bfb49f";
   ctx.font = "12px system-ui";
   ctx.fillText(currentLevel === 1 ? "Rotate both filters to a 90° cross." : "Use the moving conveyors to reach the filters.", 942, 61);
@@ -403,6 +478,11 @@ function update(dt) {
   if (levelComplete) return;
 
   const time = performance.now() / 1000;
+  mainspringObstacles.forEach(obstacle => {
+    if (currentLevel !== 2) return;
+    const range = obstacle.endX - obstacle.startX;
+    obstacle.x = obstacle.startX + (Math.sin(time * obstacle.speed / 70 + obstacle.phase) + 1) * range / 2;
+  });
   platforms.forEach(platform => {
     if (platform.conveyor) {
       const previousX = platform.x;
@@ -498,6 +578,7 @@ function update(dt) {
   }
 
   if (Math.abs(player.vx) > 5) player.walkPhase += dt * Math.abs(player.vx) * .055;
+  hitObstacle(performance.now());
 }
 
 function drawPlayer() {
@@ -546,6 +627,7 @@ function frame(now) {
   update(dt);
   drawBackground(now);
   drawPlatforms();
+  drawMainspringObstacles(now);
   drawPolarizers(now);
   drawPlayer();
   drawLevelHud();
